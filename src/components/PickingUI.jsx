@@ -42,7 +42,7 @@ const MSG_TEMPLATE_REQUIRED = "テンプレートを選択してください";
 const INITIAL_PROGRESS = { state: STATE_READY, currentIndex: 0 };
 
 
-export default function PickingUI() {
+export default function PickingUI({ initialProductId = "" }) {
   const [products, setProducts] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [productId, setProductId] = useState("");
@@ -92,8 +92,8 @@ export default function PickingUI() {
   }, []);
 
   useEffect(() => {
-    refreshProducts();
-  }, [refreshProducts]);
+    refreshProducts(initialProductId || undefined);
+  }, [refreshProducts, initialProductId]);
 
   useEffect(() => {
     loadProductContext(productId);
@@ -104,6 +104,8 @@ export default function PickingUI() {
   const lastStep = current != null && progress.currentIndex >= parts.length - 1;
   const isCompleted = lastStep && progress.state === STATE_DONE;
   const canProceed = !!current && !isCompleted;
+  const canGoBack = !!current && !isCompleted && progress.currentIndex > 0;
+  const shortage = !!current && Number(current.stock) < Number(current.qty);
 
   const buttonLabel = isCompleted ? LABEL_DONE_ALREADY : lastStep ? LABEL_DONE : LABEL_NEXT;
   const primaryStyle = useMemo(() => buttonStyles.primary(canProceed), [canProceed]);
@@ -149,8 +151,22 @@ async function next() {
     }
   }
 
+  async function prev() {
+    if (!canGoBack) return;
+    const index = progress.currentIndex - 1;
+    const target = parts[index];
+    const part = await db.parts.get(target.partId);
+    if (part) {
+      await db.parts.update(part.id, { stock: Number(part.stock) + Number(target.qty) });
+    }
+    await setProgress(productId, { state: index === 0 ? STATE_READY : STATE_WORKING, currentIndex: index });
+    setMsg(`「${target.name}」に戻しました（在庫を ${target.qty} 個戻しました）`);
+    await loadProductContext(productId);
+  }
+
   async function resetFlow() {
     if (!productId) return;
+    if (progress.currentIndex > 0 && !window.confirm("この製品のピッキングを最初からやり直しますか？\n（減算済みの在庫数は元に戻りません）")) return;
     await setProgress(productId, { state: STATE_READY, currentIndex: 0 });
     setMsg(MSG_RESET);
     await loadProductContext(productId);
@@ -173,7 +189,8 @@ async function next() {
   }
 
   const visibleStep = current ? Math.min(progress.currentIndex + 1, parts.length) : 0;
-  const completionPercent = parts.length ? Math.round((visibleStep / parts.length) * 100) : 0;
+  const pickedCount = isCompleted ? parts.length : Math.min(progress.currentIndex, parts.length);
+  const completionPercent = parts.length ? Math.round((pickedCount / parts.length) * 100) : 0;
 
   return (
     <div className="mobile-page picking-page" style={{ maxWidth: 680, margin: "0 auto", padding: "16px" }}>
@@ -220,7 +237,7 @@ async function next() {
             <span className="picking-part-id">{current.partId}</span>
             <h3>{current.name}</h3>
             <div className="picking-quantity"><span>必要数</span><strong>{current.qty}</strong><small>個</small></div>
-            <div className="picking-stock"><span>{LABEL_STOCK}</span><strong>{current.stock}</strong></div>
+            <div className={`picking-stock${shortage ? " picking-stock--short" : ""}`}><span>{LABEL_STOCK}</span><strong>{current.stock}</strong>{shortage && <em>在庫不足</em>}</div>
           </div>
 
           <div className="picking-actions">
@@ -228,14 +245,34 @@ async function next() {
               <span>{lastStep ? "この製品を" : "この部品を"}</span>
               <strong>{buttonLabel}</strong>
             </button>
+            <button className="picking-back-button" onClick={prev} disabled={!canGoBack}>◀ 1つ戻す</button>
             <button className="picking-reset-button" onClick={resetFlow} style={resetStyle} {...resetHoverHandlers}>{LABEL_RESET}</button>
           </div>
           {msg && <div className="picking-message" role="status">{msg}</div>}
         </article>
       )}
 
+      {productId && parts.length > 0 && (
+        <details className="picking-create-panel picking-steps">
+          <summary><span>≡</span>部品リスト（{parts.length} 点）</summary>
+          <ol>
+            {parts.map((part, index) => {
+              const done = isCompleted || index < progress.currentIndex;
+              const active = !done && index === progress.currentIndex;
+              return (
+                <li key={part.id ?? `${part.partId}-${index}`} className={done ? "is-done" : active ? "is-current" : undefined} aria-current={active ? "step" : undefined}>
+                  <i aria-hidden="true">{done ? "✓" : index + 1}</i>
+                  <span><b>{part.name}</b><small>{part.partId}</small></span>
+                  <em>× {part.qty}</em>
+                </li>
+              );
+            })}
+          </ol>
+        </details>
+      )}
+
       {templates.length > 0 && (
-        <details className="picking-create-panel">
+        <details className="picking-create-panel" open={products.length === 0 || undefined}>
           <summary><span>＋</span>{LABEL_CREATE_SECTION}</summary>
           <div className="picking-create-panel__body">
             <label>

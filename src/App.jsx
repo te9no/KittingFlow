@@ -1,7 +1,7 @@
 import CodexConnection from "./components/CodexConnection";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { db, initSampleDataIfEmpty, PROGRESS_STATE_DONE } from "./db";
+import { db, initSampleDataIfEmpty, getPartsForProduct, PROGRESS_STATE_DONE, PROGRESS_STATE_READY } from "./db";
 import PartsTable from "./components/PartsTable";
 import PickingUI from "./components/PickingUI";
 import ImportExportPanel from "./components/ImportExportPanel";
@@ -112,6 +112,7 @@ function NavIcon({ name }) {
 
 function HomePage({ onNavigate }) {
   const [metrics, setMetrics] = useState({ parts: 0, stock: 0, active: 0, recipes: 0, lowStock: 0 });
+  const [work, setWork] = useState(null);
 
   useEffect(() => {
     let mounted = true;
@@ -126,6 +127,19 @@ function HomePage({ onNavigate }) {
       if (!mounted) return;
       const progressMap = new Map(progress.map((item) => [item.productId, item]));
       const activeProducts = products.filter((product) => product.status !== "template" && progressMap.get(product.id)?.state !== PROGRESS_STATE_DONE);
+      const workRows = await Promise.all(activeProducts.slice(0, 6).map(async (product) => {
+        const total = (await getPartsForProduct(product.id)).length;
+        const current = progressMap.get(product.id);
+        return {
+          id: product.id,
+          name: product.name,
+          total,
+          done: Math.min(Number(current?.currentIndex || 0), total),
+          state: current?.state || PROGRESS_STATE_READY
+        };
+      }));
+      if (!mounted) return;
+      setWork({ rows: workRows, more: Math.max(activeProducts.length - workRows.length, 0) });
       setMetrics({
         parts: parts.length,
         stock: parts.reduce((sum, part) => sum + Number(part.stock || 0), 0),
@@ -141,8 +155,8 @@ function HomePage({ onNavigate }) {
   const heroStyle = {
     position: "relative",
     overflow: "hidden",
-    borderRadius: 28,
-    padding: "42px",
+    borderRadius: 22,
+    padding: "26px 32px",
     color: "#f8fafc",
     background: "radial-gradient(circle at 18% 18%, rgba(56,189,248,0.44), transparent 28%), linear-gradient(135deg, #0f172a 0%, #164e63 54%, #1e293b 100%)",
     boxShadow: "0 24px 60px rgba(15, 23, 42, 0.22)"
@@ -161,14 +175,17 @@ function HomePage({ onNavigate }) {
   };
   const cards = [
     {
+      target: "parts",
       title: "1. \u90e8\u54c1\u3092\u767b\u9332",
       body: "\u90e8\u54c1ID\u3001\u540d\u524d\u3001\u5728\u5eab\u6570\u3001\u4ed5\u5165\u308c\u5024\u3084\u4ed5\u5165\u308c\u5148\u3092\u7ba1\u7406\u3057\u307e\u3059\u3002CSV\u304b\u3089\u306e\u53d6\u308a\u8fbc\u307f\u3082\u53ef\u80fd\u3067\u3059\u3002"
     },
     {
+      target: "recipes",
       title: "2. \u30ec\u30b7\u30d4\u3092\u4f5c\u6210",
       body: "\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u306b\u5fc5\u8981\u306a\u90e8\u54c1\u3092\u8ffd\u52a0\u3057\u3001\u5fc5\u8981\u6570\u3092 +/- \u3067\u8abf\u6574\u3057\u307e\u3059\u3002"
     },
     {
+      target: "picking",
       title: "3. \u30d4\u30c3\u30ad\u30f3\u30b0",
       body: "\u88fd\u54c1\u3092\u9078\u3073\u3001\u8868\u793a\u3055\u308c\u305f\u90e8\u54c1\u3092\u9806\u756a\u306b\u30d4\u30c3\u30ad\u30f3\u30b0\u3057\u307e\u3059\u3002\u5b8c\u4e86\u6642\u306b\u5728\u5eab\u304c\u6e1b\u7b97\u3055\u308c\u307e\u3059\u3002"
     }
@@ -187,6 +204,17 @@ function HomePage({ onNavigate }) {
 
   return (
     <div className="home-page" style={{ display: "grid", gap: spacing(6) }}>
+      <section className="home-hero" style={heroStyle}>
+        <div style={{ maxWidth: 760, position: "relative", zIndex: 1 }}>
+          <h1 style={{ margin: 0, fontSize: "clamp(1.35rem, 2.6vw, 2rem)", lineHeight: 1.2, letterSpacing: "-0.03em" }}>{text.homeTitle}</h1>
+          <p style={{ margin: `${spacing(2)} 0 ${spacing(4)}`, color: "#dbeafe", fontSize: typography.size.sm, maxWidth: 680 }}>{text.homeLead}</p>
+          <div className="home-actions" style={{ display: "flex", gap: spacing(3), flexWrap: "wrap" }}>
+            <button type="button" onClick={() => onNavigate("picking")} style={primaryAction}>{text.startPicking}</button>
+            <button type="button" onClick={() => onNavigate("recipes")} style={secondaryAction}>{text.editRecipes}</button>
+          </div>
+        </div>
+      </section>
+
       <section className="home-dashboard" aria-label="オペレーション概要">
         <div className="home-dashboard__heading">
           <div><span>OPERATION OVERVIEW</span><h2>今日のオペレーション</h2></div>
@@ -203,25 +231,47 @@ function HomePage({ onNavigate }) {
         </div>
       </section>
 
-      <section className="home-hero" style={heroStyle}>
-        <div style={{ maxWidth: 720, position: "relative", zIndex: 1 }}>
-          <div style={{ color: "#7dd3fc", fontWeight: 900, marginBottom: spacing(3), letterSpacing: "0.08em" }}>{text.appName}</div>
-          <h1 style={{ margin: 0, fontSize: "clamp(2rem, 5vw, 4.4rem)", lineHeight: 1.02, letterSpacing: "-0.05em" }}>{text.homeTitle}</h1>
-          <p style={{ margin: `${spacing(4)} 0`, color: "#dbeafe", fontSize: typography.size.lg, maxWidth: 680 }}>{text.homeLead}</p>
-          <div className="home-actions" style={{ display: "flex", gap: spacing(3), flexWrap: "wrap" }}>
-            <button type="button" onClick={() => onNavigate("picking")} style={primaryAction}>{text.startPicking}</button>
-            <button type="button" onClick={() => onNavigate("recipes")} style={secondaryAction}>{text.editRecipes}</button>
-          </div>
+      <section className="home-work" aria-label="進行中の作業">
+        <div className="home-section-head">
+          <h3>進行中の作業</h3>
+          <button type="button" className="link-button" onClick={() => onNavigate("progress")}>進捗管理を開く →</button>
         </div>
+        {work && work.rows.length === 0 && (
+          <div className="home-work__empty">
+            <span>進行中の製品はありません。</span>
+            <button type="button" className="link-button" onClick={() => onNavigate("picking")}>新規製造を開始する →</button>
+          </div>
+        )}
+        {work && work.rows.length > 0 && (
+          <ul className="home-work__list">
+            {work.rows.map((item) => {
+              const percent = item.total ? Math.round((item.done / item.total) * 100) : 0;
+              return (
+                <li key={item.id}>
+                  <div className="home-work__name"><strong>{item.id}</strong><span>{item.name}</span></div>
+                  <div className="home-work__progress">
+                    <div className="home-work__bar" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>
+                    <small>{item.total ? `${item.done} / ${item.total} 点` : "レシピ未登録"}</small>
+                  </div>
+                  <button type="button" onClick={() => onNavigate("picking", item.id)}>{item.done > 0 ? "続ける" : "開始"}</button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {work && work.more > 0 && <div className="home-work__more">ほか {work.more} 件</div>}
       </section>
 
-      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: spacing(4) }}>
-        {cards.map((item) => (
-          <div key={item.title} style={card({ minHeight: 150 })}>
-            <h3 style={{ marginTop: 0 }}>{item.title}</h3>
-            <p style={{ color: palette.textMuted }}>{item.body}</p>
-          </div>
-        ))}
+      <section className="home-steps">
+        <div className="home-section-head"><h3>{text.flowTitle}</h3></div>
+        <div className="home-steps__grid">
+          {cards.map((item) => (
+            <button type="button" className="home-step" key={item.title} onClick={() => onNavigate(item.target)}>
+              <strong>{item.title}</strong>
+              <span>{item.body}</span>
+            </button>
+          ))}
+        </div>
       </section>
 
       <section style={card({ display: "grid", gap: spacing(3) })}>
@@ -232,8 +282,38 @@ function HomePage({ onNavigate }) {
   );
 }
 
+const TAB_KEYS = ["home", "picking", "parts", "recipes", "progress", "io", "requirementSelect"];
+
+function tabFromHash() {
+  const key = window.location.hash.replace(/^#\/?/, "");
+  return TAB_KEYS.includes(key) ? key : "home";
+}
+
 function App() {
-  const [tab, setTab] = useState("home");
+  const [tab, setTab] = useState(tabFromHash);
+  const [pickingTarget, setPickingTarget] = useState("");
+
+  const navigate = useCallback((target, productId) => {
+    if (target === "picking") setPickingTarget(productId || "");
+    setTab(target);
+  }, []);
+
+  useEffect(() => {
+    if (tabFromHash() === tab) return;
+    const url = tab === "home" ? window.location.pathname + window.location.search : `#${tab}`;
+    window.history.pushState(null, "", url);
+  }, [tab]);
+
+  useEffect(() => {
+    const sync = () => setTab(tabFromHash());
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
+  }, []);
+
   const [startup, setStartup] = useState({ ready: false, error: '' });
 
   useEffect(() => {
@@ -269,7 +349,7 @@ function App() {
       return (
         <button
           key={key}
-          onClick={() => setTab(key)}
+          onClick={() => navigate(key)}
           style={buttonStyles.tab(active)}
           aria-current={active ? "page" : undefined}
           {...hoverHandlers}
@@ -280,7 +360,7 @@ function App() {
         </button>
       );
     },
-    [tab]
+    [tab, navigate]
   );
 
   const headerStyle = useMemo(() => ({
@@ -333,14 +413,14 @@ function App() {
 
       <main className="app-main" style={mainStyle}>
         <div className="app-content" style={contentStyle}>
-          <CodexConnection />
-          {tab === "home" && <HomePage onNavigate={setTab} />}
-          {tab === "picking" && <PickingUI />}
+          {tab === "home" && <HomePage onNavigate={navigate} />}
+          {tab === "picking" && <PickingUI key={pickingTarget} initialProductId={pickingTarget} />}
           {tab === "parts" && <PartsTable />}
           {tab === "recipes" && <RecipeTable />}
           {tab === "progress" && <ProgressTable />}
           {tab === "io" && <ImportExportPanel />}
           {tab === "requirementSelect" && <RequirementSummarySelect />}
+          <CodexConnection />
         </div>
       </main>
 

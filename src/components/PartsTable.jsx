@@ -48,6 +48,7 @@ const COLUMN_KEYS = COLUMNS.map((c) => c.key);
 const NUMERIC_FIELDS = new Set(["stock", "purchaseAmount", "purchaseQuantity", "manualUnitPrice", "usageQuantity"]);
 const PLACEHOLDER_PREFIX = "__tmp_part__";
 const PART_ID_DATALIST_ID = "parts-id-options";
+const LOW_STOCK_THRESHOLD = 10;
 
 function parseNumber(value) {
   if (value === "" || value == null) return 0;
@@ -99,6 +100,8 @@ export default function PartsTable() {
   const [parts, setParts] = useState([]);
   const [drafts, setDrafts] = useState({});
   const [message, setMessage] = useState("");
+  const [query, setQuery] = useState("");
+  const [lowOnly, setLowOnly] = useState(false);
   const [pendingFocus, setPendingFocus] = useState(null);
   const [paramEditorId, setParamEditorId] = useState("");
   const [paramDraft, setParamDraft] = useState({});
@@ -166,6 +169,18 @@ export default function PartsTable() {
   }, [updateLayoutMetrics]);
 
   useEffect(() => { updateLayoutMetrics(); }, [parts.length, message, updateLayoutMetrics]);
+
+  const visibleParts = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    return parts.filter((part) => {
+      if (part.id.startsWith(PLACEHOLDER_PREFIX)) return true;
+      if (lowOnly && Number(part.stock || 0) > LOW_STOCK_THRESHOLD) return false;
+      if (!keyword) return true;
+      return [part.id, part.name, part.supplier].some((value) => String(value || "").toLowerCase().includes(keyword));
+    });
+  }, [parts, query, lowOnly]);
+  const lowStockCount = useMemo(() => parts.filter((part) => !part.id.startsWith(PLACEHOLDER_PREFIX) && Number(part.stock || 0) <= LOW_STOCK_THRESHOLD).length, [parts]);
+  const isFiltered = query.trim() !== "" || lowOnly;
 
   const findOriginal = (id) => parts.find((part) => part.id === id);
 
@@ -312,7 +327,7 @@ export default function PartsTable() {
     const { key, shiftKey } = event;
     const navigate = (nextRow, nextCol) => {
       if (nextCol < 0 || nextCol >= COLUMN_KEYS.length) return;
-      const row = parts[nextRow];
+      const row = visibleParts[nextRow];
       if (!row) return;
       const node = cellRefs.current[`${row.id}:${COLUMN_KEYS[nextCol]}`];
       if (node) {
@@ -490,7 +505,14 @@ export default function PartsTable() {
   return (
     <div className="mobile-page parts-page" style={{ maxWidth: layout.maxWidth, margin: "0 auto", padding: spacing(4) }}>
       <header className="page-toolbar" ref={toolbarRef} style={toolbarStyle}>
-        <h3 style={{ margin: 0, fontWeight: typography.headingWeight }}>{labels.title}</h3>
+        <h3 style={{ margin: 0, fontWeight: typography.headingWeight }}>{labels.title}<small className="parts-count">{isFiltered ? `${visibleParts.length} / ${parts.length} 件` : `${parts.length} 件`}</small></h3>
+        <div className="parts-filter">
+          <input type="search" aria-label="部品を検索" placeholder="部品ID・名称・仕入れ先で検索" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <label className={`parts-filter__low${lowOnly ? " is-active" : ""}`}>
+            <input type="checkbox" checked={lowOnly} onChange={(event) => setLowOnly(event.target.checked)} />
+            在庫{LOW_STOCK_THRESHOLD}以下のみ（{lowStockCount}）
+          </label>
+        </div>
         <button onClick={addRow} style={{ padding: "8px 16px", borderRadius: spacing(2), border: `1px solid ${palette.primaryDark}`, background: palette.primary, color: "#fff", fontWeight: 600, cursor: "pointer" }}>
           {labels.addRow}
         </button>
@@ -508,7 +530,7 @@ export default function PartsTable() {
           </div>
           <div ref={tableScrollRef} style={scrollAreaStyle}>
             <div className="parts-table-body-width" style={{ minWidth: 980 }}>
-              {parts.map((part, rowIndex) => {
+              {visibleParts.map((part, rowIndex) => {
                 const liveId = displayValue(part.id, "id").trim();
                 const liveName = displayValue(part.id, "name").trim();
                 const stockRaw = displayValue(part.id, "stock").trim();
@@ -538,7 +560,7 @@ export default function PartsTable() {
                             list={column.key === "id" ? PART_ID_DATALIST_ID : undefined}
                             readOnly={column.readOnly}
                             aria-invalid={columnError || undefined}
-                            style={inputStyle(column, columnError)}
+                            style={column.key === "stock" && !columnError && Number(part.stock || 0) <= LOW_STOCK_THRESHOLD ? { ...inputStyle(column, false), color: "#b45309", fontWeight: 700, background: "#fffbeb", borderColor: "#fcd34d" } : inputStyle(column, columnError)}
                           />
                         </div>
                       );
@@ -552,13 +574,14 @@ export default function PartsTable() {
                 );
               })}
               {parts.length === 0 && <div style={{ padding: spacing(4), textAlign: "center", color: palette.textMuted }}>{labels.empty}</div>}
+              {parts.length > 0 && visibleParts.length === 0 && <div style={{ padding: spacing(4), textAlign: "center", color: palette.textMuted }}>条件に一致する部品がありません。</div>}
             </div>
           </div>
         </div>
       </div>
 
       <div className="parts-mobile-list" aria-label="部品カード一覧">
-        {parts.map((part, rowIndex) => {
+        {visibleParts.map((part, rowIndex) => {
           const liveId = displayValue(part.id, "id").trim();
           const liveName = displayValue(part.id, "name").trim();
           const stockRaw = displayValue(part.id, "stock").trim();
@@ -616,6 +639,7 @@ export default function PartsTable() {
           );
         })}
         {parts.length === 0 && <div className="mobile-empty-state">{labels.empty}</div>}
+        {parts.length > 0 && visibleParts.length === 0 && <div className="mobile-empty-state">条件に一致する部品がありません。</div>}
       </div>
       {modalPart && (
         <div
