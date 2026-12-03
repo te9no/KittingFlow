@@ -1,59 +1,17 @@
 import { liveQuery } from "dexie";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { db } from "../db";
 import { card, layout, palette, spacing, typography } from "../styles/theme";
 
-const t = {
-  recipeEdit: "\u30ec\u30b7\u30d4\u7de8\u96c6",
-  headerHelp: "\u30c9\u30e9\u30c3\u30b0\u3067\u8ffd\u52a0\u3057\u3001\u7d30\u304b\u3044\u6570\u5024\u306f\u8868\u3067\u76f4\u63a5\u7de8\u96c6\u3067\u304d\u307e\u3059\u3002",
-  dragEdit: "\u30c9\u30e9\u30c3\u30b0\u7de8\u96c6",
-  tableEdit: "\u8868\u7de8\u96c6",
-  addRow: "+ \u884c\u3092\u8ffd\u52a0",
-  productId: "\u88fd\u54c1ID",
-  productName: "\u88fd\u54c1\u540d",
-  salePrice: "\u8ca9\u58f2\u91d1\u984d",
-  costTotal: "\u539f\u4fa1\u7dcf\u984d",
-  costRate: "\u539f\u4fa1\u7387",
-  grossProfit: "\u5229\u76ca",
-  profitRate: "\u5229\u76ca\u7387",
-  analysis: "\u63a1\u7b97\u5206\u6790",
-  partId: "\u90e8\u54c1ID",
-  partName: "\u90e8\u54c1\u540d",
-  qty: "\u5fc5\u8981\u6570",
-  choosePart: "\u90e8\u54c1\u3092\u9078\u3076",
-  choosePartHelp: "\u30af\u30ea\u30c3\u30af\u3067\u9078\u629e\u3001\u307e\u305f\u306f\u30c9\u30e9\u30c3\u30b0\u3057\u3066\u53f3\u5074\u306e\u30b0\u30eb\u30fc\u30d7\u3078\u5165\u308c\u307e\u3059\u3002",
-  selectedPart: "\u9078\u629e\u4e2d",
-  searchParts: "\u90e8\u54c1ID\u30fb\u90e8\u54c1\u540d\u3067\u691c\u7d22",
-  searchGroups: "\u88fd\u54c1ID\u30fb\u88fd\u54c1\u540d\u3067\u691c\u7d22",
-  editGroups: "\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u3092\u7de8\u96c6\u3059\u308b",
-  newGroup: "\u65b0\u3057\u3044\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7",
-  newGroupHelp: "\u88fd\u54c1ID\u3068\u540d\u524d\u3092\u5165\u529b\u3057\u3066\u3001\u7a7a\u306e\u30b0\u30eb\u30fc\u30d7\u3092\u4f5c\u6210\u3057\u307e\u3059\u3002",
-  add: "\u8ffd\u52a0",
-  addSelectedPart: "\u9078\u629e\u90e8\u54c1\u3092\u8ffd\u52a0",
-  rename: "\u540d\u524d\u3092\u5909\u66f4",
-  save: "\u4fdd\u5b58",
-  duplicateGroup: "\u3053\u306e\u30b0\u30eb\u30fc\u30d7\u3092\u8907\u88fd",
-  details: "\u8a73\u7d30",
-  close: "\u9589\u3058\u308b",
-  duplicate: "\u8907\u88fd",
-  registeredParts: "\u767b\u9332\u90e8\u54c1",
-  deleteGroup: "\u30b0\u30eb\u30fc\u30d7\u524a\u9664",
-  delete: "\u524a\u9664",
-  operation: "\u64cd\u4f5c",
-  noParts: "\u90e8\u54c1\u30c7\u30fc\u30bf\u304c\u3042\u308a\u307e\u305b\u3093\u3002",
-  noGroups: "\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u304c\u3042\u308a\u307e\u305b\u3093\u3002\u4e0a\u306e\u30d5\u30a9\u30fc\u30e0\u304b\u3089\u8ffd\u52a0\u3057\u3066\u304f\u3060\u3055\u3044\u3002",
-  dropHere: "\u3053\u3053\u306b\u90e8\u54c1\u3092\u30c9\u30ed\u30c3\u30d7\u3001\u307e\u305f\u306f\u9078\u629e\u90e8\u54c1\u3092\u8ffd\u52a0\u3057\u3066\u304f\u3060\u3055\u3044\u3002",
-  emptyRecipes: "\u30ec\u30b7\u30d4\u30c7\u30fc\u30bf\u304c\u3042\u308a\u307e\u305b\u3093\u3002CSV \u306e\u30a4\u30f3\u30dd\u30fc\u30c8\u3001\u307e\u305f\u306f\u884c\u306e\u8ffd\u52a0\u3092\u884c\u3063\u3066\u304f\u3060\u3055\u3044\u3002",
-  dragHelp: "\u90e8\u54c1\u3092\u9078\u3093\u3067\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u3078\u8ffd\u52a0\u3057\u307e\u3059\u3002\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u306e\u4f5c\u6210\u3001\u540d\u524d\u5909\u66f4\u3001\u8907\u88fd\u3001\u524a\u9664\u3082\u3053\u3053\u3067\u884c\u3048\u307e\u3059\u3002",
-  stock: "\u5728\u5eab"
-};
+const PLACEHOLDER_PREFIX = "__tmp_part__";
+const MAX_SUGGESTIONS = 8;
 
 const COLUMNS = [
-  { key: "productId", label: t.productId, editable: true },
-  { key: "productName", label: t.productName, editable: true },
-  { key: "partId", label: t.partId, editable: true },
-  { key: "partName", label: t.partName, editable: false },
-  { key: "qty", label: t.qty, editable: true, type: "number" }
+  { key: "productId", label: "製品ID", editable: true },
+  { key: "productName", label: "製品名", editable: true },
+  { key: "partId", label: "部品ID", editable: true },
+  { key: "partName", label: "部品名", editable: false },
+  { key: "qty", label: "必要数", editable: true, type: "number" }
 ];
 
 const inputStyle = (hasError = false) => ({
@@ -80,6 +38,7 @@ function formatMoney(value) {
 }
 
 function formatPercent(value) {
+  if (value == null) return "-";
   const n = Number(value);
   if (!Number.isFinite(n)) return "-";
   return `${Math.round(n * 10) / 10}%`;
@@ -95,21 +54,232 @@ function calculatedPartUnitPrice(part = {}) {
   return purchaseAmount / purchaseQuantity;
 }
 
+// 既存IDの付け方（例: PCB001, PCB002）にならって次のIDを提案する
+function suggestNextId(ids, fallbackPrefix, reservedIds = []) {
+  const used = new Set([...ids, ...reservedIds]);
+  const families = new Map();
+  for (const id of ids) {
+    const match = /^(.*?)(\d+)$/.exec(String(id));
+    if (!match) continue;
+    const family = families.get(match[1]) || { count: 0, max: 0, width: match[2].length };
+    family.count += 1;
+    family.max = Math.max(family.max, Number(match[2]));
+    family.width = Math.max(family.width, match[2].length);
+    families.set(match[1], family);
+  }
+  let prefix = fallbackPrefix;
+  let next = 1;
+  let width = 3;
+  let best = 0;
+  for (const [key, family] of families) {
+    if (family.count >= best) {
+      best = family.count;
+      prefix = key;
+      next = family.max + 1;
+      width = family.width;
+    }
+  }
+  let candidate = `${prefix}${String(next).padStart(width, "0")}`;
+  while (used.has(candidate)) {
+    next += 1;
+    candidate = `${prefix}${String(next).padStart(width, "0")}`;
+  }
+  return candidate;
+}
+
+function QtyInput({ value, onCommit, label }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const n = Number(draft);
+    if (!Number.isFinite(n) || n <= 0) {
+      setDraft(String(value));
+      return;
+    }
+    if (n !== value) onCommit(n);
+  };
+  return (
+    <div className="rx-qty">
+      <button type="button" onClick={() => value > 1 && onCommit(value - 1)} disabled={value <= 1} aria-label={`${label} を1減らす`}>−</button>
+      <input
+        type="number"
+        min="1"
+        inputMode="numeric"
+        value={draft}
+        aria-label={`${label} の必要数`}
+        onChange={(event) => setDraft(event.target.value)}
+        onFocus={(event) => event.target.select()}
+        onBlur={commit}
+        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+      />
+      <button type="button" onClick={() => onCommit(value + 1)} aria-label={`${label} を1増やす`}>＋</button>
+    </div>
+  );
+}
+
+function PartAdder({ parts, qtyByPartId, onAddExisting, onCreatePart }) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(0);
+  const [newPart, setNewPart] = useState(null);
+  const [formError, setFormError] = useState("");
+  const inputRef = useRef(null);
+  const nameRef = useRef(null);
+
+  const keyword = query.trim().toLowerCase();
+  const matches = useMemo(() => {
+    const list = keyword
+      ? parts.filter((part) => `${part.id} ${part.name || ""}`.toLowerCase().includes(keyword))
+      : parts;
+    // まだレシピに入っていない部品を先に出す
+    return [...list].sort((a, b) => Number(qtyByPartId.has(a.id)) - Number(qtyByPartId.has(b.id))).slice(0, MAX_SUGGESTIONS);
+  }, [parts, keyword, qtyByPartId]);
+
+  const exactMatch = keyword && parts.some((part) => part.id.toLowerCase() === keyword || (part.name || "").toLowerCase() === keyword);
+  const canCreate = Boolean(keyword) && !exactMatch;
+  const optionCount = matches.length + (canCreate ? 1 : 0);
+
+  useEffect(() => setHighlight(0), [keyword]);
+  useEffect(() => { if (newPart) nameRef.current?.focus(); }, [Boolean(newPart)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startCreate = () => {
+    setNewPart({ name: query.trim(), id: suggestNextId(parts.map((part) => part.id), "PART-"), stock: "0", price: "", qty: "1" });
+    setFormError("");
+    setOpen(false);
+  };
+
+  const choose = async (index) => {
+    if (index < matches.length) {
+      await onAddExisting(matches[index].id);
+      setQuery("");
+      inputRef.current?.focus();
+    } else if (canCreate) {
+      startCreate();
+    }
+  };
+
+  const handleKeyDown = (event) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setOpen(true);
+      setHighlight((prev) => (optionCount ? (prev + 1) % optionCount : 0));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlight((prev) => (optionCount ? (prev - 1 + optionCount) % optionCount : 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (open && optionCount) choose(highlight);
+    } else if (event.key === "Escape") {
+      setOpen(false);
+    }
+  };
+
+  const submitNewPart = async (event) => {
+    event.preventDefault();
+    const error = await onCreatePart(newPart);
+    if (error) {
+      setFormError(error);
+      return;
+    }
+    setNewPart(null);
+    setQuery("");
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const setField = (field) => (event) => setNewPart((prev) => ({ ...prev, [field]: event.target.value }));
+
+  if (newPart) {
+    return (
+      <form className="rx-newpart" onSubmit={submitNewPart}>
+        <div className="rx-newpart__title">新しい部品を登録して、このレシピに追加</div>
+        <div className="rx-newpart__grid">
+          <label className="rx-newpart__wide">部品名<input ref={nameRef} value={newPart.name} onChange={setField("name")} /></label>
+          <label>部品ID<input value={newPart.id} onChange={setField("id")} /></label>
+          <label>在庫数<input type="number" min="0" inputMode="numeric" value={newPart.stock} onChange={setField("stock")} /></label>
+          <label>単価（任意）<input type="number" min="0" step="any" inputMode="decimal" value={newPart.price} onChange={setField("price")} placeholder="0" /></label>
+          <label>必要数<input type="number" min="1" inputMode="numeric" value={newPart.qty} onChange={setField("qty")} /></label>
+        </div>
+        {formError && <div className="rx-newpart__error">{formError}</div>}
+        <div className="rx-newpart__actions">
+          <button type="button" className="rx-btn" onClick={() => { setNewPart(null); setTimeout(() => inputRef.current?.focus(), 0); }}>キャンセル</button>
+          <button type="submit" className="rx-btn rx-btn--primary">登録して追加</button>
+        </div>
+        <p className="rx-hint">仕入れ先や画像などの詳細は、あとから「部品」画面で編集できます。</p>
+      </form>
+    );
+  }
+
+  return (
+    <div className="rx-adder">
+      <div className="rx-adder__field">
+        <span aria-hidden="true">＋</span>
+        <input
+          ref={inputRef}
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls="rx-adder-list"
+          aria-label="追加する部品を検索"
+          placeholder="部品名・IDを入力して追加（なければその場で新規登録）"
+          value={query}
+          onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={handleKeyDown}
+        />
+      </div>
+      {open && (
+        <ul className="rx-adder__list" id="rx-adder-list" role="listbox">
+          {matches.map((part, index) => {
+            const current = qtyByPartId.get(part.id);
+            return (
+              <li
+                key={part.id}
+                role="option"
+                aria-selected={highlight === index}
+                className={highlight === index ? "is-active" : ""}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setHighlight(index)}
+                onClick={() => choose(index)}
+              >
+                <span className="rx-adder__name">{part.name || part.id}</span>
+                <span className="rx-adder__meta">{part.id} ・ 在庫 {Number(part.stock || 0)}</span>
+                <span className="rx-adder__tag">{current ? `追加済み ×${current} → +1` : "追加"}</span>
+              </li>
+            );
+          })}
+          {canCreate && (
+            <li
+              role="option"
+              aria-selected={highlight === matches.length}
+              className={`rx-adder__create${highlight === matches.length ? " is-active" : ""}`}
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseEnter={() => setHighlight(matches.length)}
+              onClick={() => choose(matches.length)}
+            >
+              ＋「{query.trim()}」を新しい部品として登録して追加
+            </li>
+          )}
+          {optionCount === 0 && <li className="rx-adder__empty">部品がまだありません。名前を入力すると新規登録できます。</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function RecipeTable() {
   const [recipes, setRecipes] = useState([]);
   const [parts, setParts] = useState([]);
   const [products, setProducts] = useState([]);
-  const [message, setMessage] = useState("");
-  const [draggingPartId, setDraggingPartId] = useState("");
-  const [selectedPartId, setSelectedPartId] = useState("");
-  const [editMode, setEditMode] = useState("drag");
+  const [message, setMessage] = useState(null);
+  const [editMode, setEditMode] = useState("easy");
+  const [activeGroupId, setActiveGroupId] = useState("");
   const [newGroupId, setNewGroupId] = useState("");
   const [newGroupName, setNewGroupName] = useState("");
-  const [groupNameDrafts, setGroupNameDrafts] = useState({});
-  const [duplicateDrafts, setDuplicateDrafts] = useState({});
-  const [partSearch, setPartSearch] = useState("");
+  const [duplicateDraft, setDuplicateDraft] = useState({ id: "", name: "" });
   const [groupSearch, setGroupSearch] = useState("");
-  const [expandedGroupIds, setExpandedGroupIds] = useState({});
+
+  const notify = useCallback((text, undo) => setMessage({ text, undo }), []);
 
   const load = useCallback(async () => {
     const [recipeRows, partRows, productRows] = await Promise.all([
@@ -125,18 +295,22 @@ export default function RecipeTable() {
   useEffect(() => {
     const subscription = liveQuery(() => Promise.all([db.recipes.toArray(), db.parts.toArray(), db.products.toArray()])).subscribe({
       next: ([r, p, t]) => { setRecipes(r); setParts(p); setProducts(t); },
-      error: () => setMessage("データを再読み込みしてください。")
+      error: () => notify("データを再読み込みしてください。")
     });
     return () => subscription.unsubscribe();
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
     if (!message) return undefined;
-    const timer = setTimeout(() => setMessage(""), 3500);
+    const timer = setTimeout(() => setMessage(null), message.undo ? 7000 : 3500);
     return () => clearTimeout(timer);
   }, [message]);
 
   const partMap = useMemo(() => new Map(parts.map((part) => [part.id, part])), [parts]);
+  const selectableParts = useMemo(
+    () => parts.filter((part) => part.id && !part.id.startsWith(PLACEHOLDER_PREFIX)),
+    [parts]
+  );
 
   const productMap = useMemo(() => {
     const map = new Map();
@@ -182,29 +356,19 @@ export default function RecipeTable() {
       if (product.status !== "template") continue;
       const productId = product.internalId || product.id;
       if (!productId) continue;
-      groups.set(productId, {
-        productId,
-        productName: product.name || productId,
-        salePrice: Number(product.salePrice || 0),
-        recipes: []
-      });
+      groups.set(productId, { productId, productName: product.name || productId, recipes: [] });
     }
 
     for (const recipe of recipes) {
       if (!recipe.productId) continue;
       if (!groups.has(recipe.productId)) {
-        groups.set(recipe.productId, {
-          productId: recipe.productId,
-          productName: recipe.productName || recipe.productId,
-          salePrice: Number(productMap.get(recipe.productId)?.salePrice || 0),
-          recipes: []
-        });
+        groups.set(recipe.productId, { productId: recipe.productId, productName: recipe.productName || recipe.productId, recipes: [] });
       }
       groups.get(recipe.productId).recipes.push(recipe);
     }
 
     return Array.from(groups.values()).sort((a, b) => a.productId.localeCompare(b.productId));
-  }, [productMap, products, recipes]);
+  }, [products, recipes]);
 
   const productOptions = useMemo(() => {
     const ids = new Set();
@@ -218,15 +382,7 @@ export default function RecipeTable() {
     return Array.from(ids).sort();
   }, [products, recipes]);
 
-  const partOptions = useMemo(() => parts.map((part) => part.id).sort(), [parts]);
-
-  const filteredParts = useMemo(() => {
-    const query = partSearch.trim().toLowerCase();
-    if (!query) return parts;
-    return parts.filter((part) =>
-      `${part.id || ""} ${part.name || ""}`.toLowerCase().includes(query)
-    );
-  }, [parts, partSearch]);
+  const partOptions = useMemo(() => selectableParts.map((part) => part.id).sort(), [selectableParts]);
 
   const filteredProductGroups = useMemo(() => {
     const query = groupSearch.trim().toLowerCase();
@@ -236,21 +392,38 @@ export default function RecipeTable() {
     );
   }, [productGroups, groupSearch]);
 
-  const selectedPart = useMemo(
-    () => partMap.get(selectedPartId) || null,
-    [partMap, selectedPartId]
+  const activeGroup = useMemo(
+    () => productGroups.find((group) => group.productId === activeGroupId) || productGroups[0] || null,
+    [productGroups, activeGroupId]
   );
+  const activeAnalysis = useMemo(() => (activeGroup ? analyzeGroup(activeGroup) : null), [activeGroup, analyzeGroup]);
+  const activeQtyByPartId = useMemo(
+    () => new Map((activeGroup?.recipes || []).map((recipe) => [recipe.partId, Number(recipe.qty || 0)])),
+    [activeGroup]
+  );
+
+  useEffect(() => setDuplicateDraft({ id: "", name: "" }), [activeGroup?.productId]);
 
   const getPartName = useCallback(
     (partId) => partMap.get(partId)?.name || partId || "-",
     [partMap]
   );
 
+  // レシピ行だけで成り立っている製品は、最後の部品を外すと一覧から消えてしまうため、
+  // 必要なときにテンプレート製品として残す
+  const ensureTemplate = async (group) => {
+    const hasTemplate = products.some((product) => product.status === "template" && (product.id === group.productId || product.internalId === group.productId));
+    if (hasTemplate || (await db.products.get(group.productId))) return;
+    await db.products.add({ id: group.productId, name: group.productName || group.productId, internalId: group.productId, status: "template", salePrice: Number(getProductForGroup(group.productId)?.salePrice || 0) });
+  };
+
+  /* ---------- 表で編集 ---------- */
+
   const normalizeRecipePatch = (field, rawValue) => {
     if (field === "qty") {
       const qty = Number(rawValue);
       if (!Number.isFinite(qty) || qty <= 0) {
-        return { error: "\u5fc5\u8981\u6570\u306b\u306f 1 \u4ee5\u4e0a\u306e\u6570\u5024\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044\u3002" };
+        return { error: "必要数には 1 以上の数値を入力してください。" };
       }
       return { patch: { qty } };
     }
@@ -265,33 +438,34 @@ export default function RecipeTable() {
 
     if (field === "partId") {
       const part = partMap.get(value);
-      if (!part && value) return { error: `\u90e8\u54c1ID\u300c${value}\u300d\u306f\u767b\u9332\u3055\u308c\u3066\u3044\u307e\u305b\u3093\u3002` };
+      if (!part && value) return { error: `部品ID「${value}」は登録されていません。` };
       patch.partName = part?.name || "";
     }
 
     return { patch };
   };
 
-  const updateRecipe = async (id, field, value) => {
+  const updateRecipe = async (recipe, field, value) => {
+    if (String(recipe[field] ?? "") === String(value ?? "").trim()) return;
     const { patch, error } = normalizeRecipePatch(field, value);
     if (error) {
-      setMessage(error);
+      notify(error);
       return;
     }
 
     try {
-      await db.recipes.update(id, patch);
-      setMessage("\u30ec\u30b7\u30d4\u3092\u66f4\u65b0\u3057\u307e\u3057\u305f\u3002");
+      await db.recipes.update(recipe.id, patch);
+      notify("レシピを更新しました。");
       await load();
     } catch (error) {
       console.error(error);
-      setMessage("\u30ec\u30b7\u30d4\u306e\u66f4\u65b0\u306b\u5931\u6557\u3057\u307e\u3057\u305f\u3002");
+      notify("レシピの更新に失敗しました。");
     }
   };
 
   const addEmptyRow = async () => {
     await db.recipes.add({ productId: "", productName: "", partId: "", partName: "", qty: 1 });
-    setMessage("\u7a7a\u306e\u30ec\u30b7\u30d4\u884c\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002");
+    notify("空のレシピ行を追加しました。");
     await load();
   };
 
@@ -303,55 +477,49 @@ export default function RecipeTable() {
       partName: recipe.partName || "",
       qty: Number(recipe.qty || 1)
     });
-    setMessage("\u30ec\u30b7\u30d4\u3092\u8907\u88fd\u3057\u307e\u3057\u305f\u3002");
+    notify("レシピを複製しました。");
     await load();
   };
 
   const deleteRecipe = async (recipe) => {
     const label = `${recipe.productId || "?"} / ${recipe.partId || "?"}`;
-    if (!window.confirm(`\u30ec\u30b7\u30d4\u300c${label}\u300d\u3092\u524a\u9664\u3057\u307e\u3059\u304b\uff1f`)) return;
+    if (!window.confirm(`レシピ「${label}」を削除しますか？`)) return;
     await db.recipes.delete(recipe.id);
-    setMessage("\u30ec\u30b7\u30d4\u3092\u524a\u9664\u3057\u307e\u3057\u305f\u3002");
+    notify("レシピを削除しました。");
     await load();
   };
 
-  const removeRecipeFromGroup = async (recipe) => {
-    await db.recipes.delete(recipe.id);
-    setMessage(`${getPartName(recipe.partId)} \u3092\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u304b\u3089\u524a\u9664\u3057\u307e\u3057\u305f\u3002`);
-    await load();
-  };
+  /* ---------- かんたん編集 ---------- */
 
   const addProductGroup = async () => {
-    const productId = newGroupId.trim();
-    const productName = newGroupName.trim() || productId;
+    const productName = newGroupName.trim();
+    const typedId = newGroupId.trim();
 
-    if (!productId) {
-      setMessage("\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7ID\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044\u3002");
+    if (!productName && !typedId) {
+      notify("製品名を入力してください。");
       return;
     }
 
-    if (productGroups.some((group) => group.productId === productId)) {
-      setMessage(`\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u300c${productId}\u300d\u306f\u65e2\u306b\u3042\u308a\u307e\u3059\u3002`);
+    const productId = typedId || suggestNextId(productGroups.map((group) => group.productId), "P", products.map((product) => product.id));
+
+    if (productGroups.some((group) => group.productId === productId) || (await db.products.get(productId))) {
+      notify(`製品ID「${productId}」は既に使われています。別のIDを指定してください。`);
       return;
     }
 
-    if (await db.products.get(productId)) {
-      setMessage(`\u88fd\u54c1ID\u300c${productId}\u300d\u306f\u65e2\u306b\u4f7f\u308f\u308c\u3066\u3044\u307e\u3059\u3002\u5225\u306eID\u3092\u6307\u5b9a\u3057\u3066\u304f\u3060\u3055\u3044\u3002`);
-      return;
-    }
-
-    await db.products.add({ id: productId, name: productName, internalId: productId, status: "template", salePrice: 0 });
+    await db.products.add({ id: productId, name: productName || productId, internalId: productId, status: "template", salePrice: 0 });
     setNewGroupId("");
     setNewGroupName("");
-    setExpandedGroupIds((prev) => ({ ...prev, [productId]: true }));
-    setMessage(`\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u300c${productName}\u300d\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`);
+    setGroupSearch("");
+    setActiveGroupId(productId);
+    notify(`製品「${productName || productId}」を追加しました。続けて部品を追加できます。`);
     await load();
   };
 
   const deleteProductGroup = async (group) => {
     const count = group.recipes.length;
-    const suffix = count ? `\u95a2\u9023\u3059\u308b\u30ec\u30b7\u30d4 ${count} \u4ef6\u3082\u524a\u9664\u3055\u308c\u307e\u3059\u3002` : "\u7a7a\u306e\u30b0\u30eb\u30fc\u30d7\u3092\u524a\u9664\u3057\u307e\u3059\u3002";
-    if (!window.confirm(`\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u300c${group.productName}\u300d\u3092\u524a\u9664\u3057\u307e\u3059\u304b\uff1f\n${suffix}`)) return;
+    const suffix = count ? `登録されている部品 ${count} 件のレシピも削除されます。` : "部品が登録されていない製品を削除します。";
+    if (!window.confirm(`製品「${group.productName}」を削除しますか？\n${suffix}`)) return;
 
     await db.transaction("rw", db.products, db.recipes, async () => {
       const relatedRecipes = await db.recipes.where("productId").equals(group.productId).toArray();
@@ -360,38 +528,33 @@ export default function RecipeTable() {
       if (templateProducts.length) await db.products.bulkDelete(templateProducts.map((product) => product.id));
     });
 
-    setMessage(`\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u300c${group.productName}\u300d\u3092\u524a\u9664\u3057\u307e\u3057\u305f\u3002`);
+    setActiveGroupId("");
+    notify(`製品「${group.productName}」を削除しました。`);
     await load();
   };
 
-  const setGroupNameDraft = (productId, value) => setGroupNameDrafts((prev) => ({ ...prev, [productId]: value }));
-  const setDuplicateDraft = (productId, field, value) => setDuplicateDrafts((prev) => ({ ...prev, [productId]: { ...(prev[productId] || {}), [field]: value } }));
-
-  const updateProductGroupName = async (group) => {
-    const productName = (groupNameDrafts[group.productId] ?? group.productName).trim();
-    if (!productName) {
-      setMessage("\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u540d\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044\u3002");
-      return;
-    }
+  const updateProductGroupName = async (group, rawName) => {
+    const productName = String(rawName || "").trim();
+    if (!productName || productName === group.productName) return;
 
     await db.transaction("rw", db.products, db.recipes, async () => {
       const templateProducts = products.filter((product) => product.status === "template" && (product.id === group.productId || product.internalId === group.productId));
-      await Promise.all(templateProducts.map((product) => db.products.update(product.id, { name: productName })));
+      if (templateProducts.length) {
+        await Promise.all(templateProducts.map((product) => db.products.update(product.id, { name: productName })));
+      } else if (!(await db.products.get(group.productId))) {
+        await db.products.add({ id: group.productId, name: productName, internalId: group.productId, status: "template", salePrice: Number(getProductForGroup(group.productId)?.salePrice || 0) });
+      }
       const relatedRecipes = await db.recipes.where("productId").equals(group.productId).toArray();
       await Promise.all(relatedRecipes.map((recipe) => db.recipes.update(recipe.id, { productName })));
     });
 
-    setGroupNameDrafts((prev) => {
-      const next = { ...prev };
-      delete next[group.productId];
-      return next;
-    });
-    setMessage(`\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u540d\u3092\u300c${productName}\u300d\u306b\u5909\u66f4\u3057\u307e\u3057\u305f\u3002`);
+    notify(`製品名を「${productName}」に変更しました。`);
     await load();
   };
 
   const updateProductGroupSalePrice = async (group, rawValue) => {
     const salePrice = parseNumber(rawValue);
+    if (salePrice === Number(getProductForGroup(group.productId)?.salePrice || 0)) return;
     await db.transaction("rw", db.products, async () => {
       const relatedProducts = products.filter((product) => product.id === group.productId || product.internalId === group.productId);
       if (relatedProducts.length) {
@@ -400,256 +563,260 @@ export default function RecipeTable() {
         await db.products.add({ id: group.productId, name: group.productName || group.productId, internalId: group.productId, status: "template", salePrice });
       }
     });
-    setMessage(`${group.productName} \u306e\u8ca9\u58f2\u91d1\u984d\u3092\u66f4\u65b0\u3057\u307e\u3057\u305f\u3002`);
+    notify(`${group.productName} の販売金額を更新しました。`);
     await load();
   };
 
   const duplicateProductGroup = async (group) => {
-    const draft = duplicateDrafts[group.productId] || {};
-    const productId = String(draft.id || `${group.productId}-COPY`).trim();
-    const productName = String(draft.name || `${group.productName} Copy`).trim();
-    if (!productId) {
-      setMessage("\u8907\u88fd\u5148\u306e\u88fd\u54c1ID\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044\u3002");
-      return;
-    }
+    const productName = duplicateDraft.name.trim() || `${group.productName} のコピー`;
+    const productId = duplicateDraft.id.trim() || suggestNextId(productGroups.map((item) => item.productId), "P", products.map((product) => product.id));
     if (productGroups.some((item) => item.productId === productId) || (await db.products.get(productId))) {
-      setMessage(`\u88fd\u54c1ID\u300c${productId}\u300d\u306f\u65e2\u306b\u4f7f\u308f\u308c\u3066\u3044\u307e\u3059\u3002\u5225\u306eID\u3092\u6307\u5b9a\u3057\u3066\u304f\u3060\u3055\u3044\u3002`);
+      notify(`製品ID「${productId}」は既に使われています。別のIDを指定してください。`);
       return;
     }
     await db.transaction("rw", db.products, db.recipes, async () => {
-      await db.products.add({ id: productId, name: productName || productId, internalId: productId, status: "template", salePrice: Number(getProductForGroup(group.productId)?.salePrice || 0) });
+      await db.products.add({ id: productId, name: productName, internalId: productId, status: "template", salePrice: Number(getProductForGroup(group.productId)?.salePrice || 0) });
       if (group.recipes.length) {
-        await db.recipes.bulkAdd(group.recipes.map((recipe) => ({ productId, productName: productName || productId, partId: recipe.partId || "", partName: recipe.partName || "", qty: Number(recipe.qty || 1) })));
+        await db.recipes.bulkAdd(group.recipes.map((recipe) => ({ productId, productName, partId: recipe.partId || "", partName: recipe.partName || "", qty: Number(recipe.qty || 1) })));
       }
     });
-    setDuplicateDrafts((prev) => {
-      const next = { ...prev };
-      delete next[group.productId];
-      return next;
+    setDuplicateDraft({ id: "", name: "" });
+    setGroupSearch("");
+    setActiveGroupId(productId);
+    notify(`「${group.productName}」を「${productName}」として複製しました。`);
+    await load();
+  };
+
+  const setRecipeQuantity = async (recipe, qty) => {
+    await db.recipes.update(recipe.id, { qty });
+    await load();
+  };
+
+  const removeRecipeFromGroup = async (group, recipe) => {
+    const { id, ...rest } = recipe;
+    await db.transaction("rw", db.products, db.recipes, async () => {
+      if (group.recipes.length <= 1) await ensureTemplate(group);
+      await db.recipes.delete(id);
     });
-    setExpandedGroupIds((prev) => ({ ...prev, [productId]: true }));
-    setMessage(`\u88fd\u54c1\u30b0\u30eb\u30fc\u30d7\u300c${group.productName}\u300d\u3092\u300c${productName || productId}\u300d\u3068\u3057\u3066\u8907\u88fd\u3057\u307e\u3057\u305f\u3002`);
+    notify(`「${getPartName(recipe.partId)}」をレシピから外しました。`, async () => {
+      await db.recipes.add(rest);
+      setMessage(null);
+      await load();
+    });
     await load();
   };
 
-  const toggleGroup = (productId) => {
-    setExpandedGroupIds((prev) => ({ ...prev, [productId]: !prev[productId] }));
-  };
-
-  const updateRecipeQuantity = async (recipe, delta) => {
-    const nextQty = Number(recipe.qty || 0) + delta;
-    if (nextQty < 1) {
-      setMessage("\u5fc5\u8981\u6570\u306f 1 \u672a\u6e80\u306b\u3067\u304d\u307e\u305b\u3093\u3002");
-      return;
-    }
-    await db.recipes.update(recipe.id, { qty: nextQty });
-    setMessage(`${getPartName(recipe.partId)} \u306e\u5fc5\u8981\u6570\u3092 ${nextQty} \u306b\u5909\u66f4\u3057\u307e\u3057\u305f\u3002`);
-    await load();
-  };
-
-  const addPartToProduct = async (productId, partId) => {
-    if (!productId || !partId) return;
+  const addPartToGroup = async (group, partId) => {
     const part = partMap.get(partId);
     if (!part) {
-      setMessage(`\u90e8\u54c1ID\u300c${partId}\u300d\u306f\u767b\u9332\u3055\u308c\u3066\u3044\u307e\u305b\u3093\u3002`);
+      notify(`部品ID「${partId}」は登録されていません。`);
       return;
     }
-    const group = productGroups.find((item) => item.productId === productId);
-    const existing = recipes.find((recipe) => recipe.productId === productId && recipe.partId === partId);
+    const existing = group.recipes.find((recipe) => recipe.partId === partId);
     if (existing) {
-      await db.recipes.update(existing.id, { qty: Number(existing.qty || 0) + 1, partName: part.name || part.id });
-      setMessage(`${group?.productName || productId} \u306e\u300c${part.name || partId}\u300d\u3092 +1 \u3057\u307e\u3057\u305f\u3002`);
+      const qty = Number(existing.qty || 0) + 1;
+      await db.recipes.update(existing.id, { qty, partName: part.name || part.id });
+      notify(`「${part.name || partId}」を ×${qty} にしました。`);
     } else {
-      await db.recipes.add({ productId, productName: group?.productName || productId, partId, partName: part.name || part.id, qty: 1 });
-      setMessage(`${group?.productName || productId} \u306b\u300c${part.name || partId}\u300d\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`);
+      await db.recipes.add({ productId: group.productId, productName: group.productName, partId, partName: part.name || part.id, qty: 1 });
+      notify(`「${part.name || partId}」を追加しました。`);
     }
     await load();
   };
 
-  const handleDragStart = (event, partId) => {
-    setDraggingPartId(partId);
-    setSelectedPartId(partId);
-    event.dataTransfer.setData("text/plain", partId);
-    event.dataTransfer.setData("application/x-kittingflow-part-id", partId);
-    event.dataTransfer.effectAllowed = "copy";
+  // 成功時は null、失敗時はエラーメッセージを返す
+  const createPartInGroup = async (group, draft) => {
+    const name = String(draft.name || "").trim();
+    const id = String(draft.id || "").trim();
+    const qty = Number(draft.qty);
+    if (!name) return "部品名を入力してください。";
+    if (!id) return "部品IDを入力してください。";
+    if (!Number.isFinite(qty) || qty <= 0) return "必要数には 1 以上の数値を入力してください。";
+    if (await db.parts.get(id)) return `部品ID「${id}」は既に使われています。`;
+
+    await db.transaction("rw", db.parts, db.recipes, async () => {
+      await db.parts.add({
+        id,
+        name,
+        stock: Math.max(0, parseNumber(draft.stock)),
+        purchaseAmount: 0,
+        purchaseQuantity: 0,
+        manualUnitPrice: draft.price === "" || draft.price == null ? "" : Math.max(0, parseNumber(draft.price)),
+        usageQuantity: 0,
+        supplier: "",
+        imageUrl: ""
+      });
+      await db.recipes.add({ productId: group.productId, productName: group.productName, partId: id, partName: name, qty });
+    });
+    notify(`部品「${name}」を登録して、レシピに追加しました。`);
+    await load();
+    return null;
   };
 
-  const handleDrop = (event, productId) => {
-    event.preventDefault();
-    const partId = event.dataTransfer.getData("application/x-kittingflow-part-id") || event.dataTransfer.getData("text/plain") || draggingPartId || selectedPartId;
-    setDraggingPartId("");
-    addPartToProduct(productId, partId);
-  };
-
-  const containerStyle = { maxWidth: editMode === "drag" ? "min(1600px, calc(100vw - 24px))" : layout.maxWidth, margin: "0 auto", padding: spacing(4) };
+  const containerStyle = { maxWidth: layout.maxWidth, margin: "0 auto", padding: spacing(4) };
   const toolbarStyle = { position: "sticky", top: 88, zIndex: 20, display: "flex", justifyContent: "space-between", alignItems: "center", gap: spacing(3), padding: `${spacing(2)} 0`, marginBottom: spacing(3), background: palette.background };
   const buttonStyle = { padding: "8px 14px", borderRadius: spacing(2), border: `1px solid ${palette.primaryDark}`, background: palette.primary, color: "#fff", fontWeight: 700, cursor: "pointer" };
   const modeToggleStyle = { display: "inline-flex", padding: 4, border: `1px solid ${palette.border}`, borderRadius: spacing(2.5), background: palette.surface, boxShadow: "0 1px 4px rgba(15, 23, 42, 0.08)" };
   const modeButtonStyle = (active) => ({ padding: "7px 12px", border: 0, borderRadius: spacing(2), background: active ? palette.primary : "transparent", color: active ? "#fff" : palette.textMuted, fontWeight: 700, cursor: "pointer" });
-  const quickEditLayoutStyle = { display: "grid", gridTemplateColumns: "minmax(280px, 360px) minmax(0, 1fr)", gap: spacing(4), alignItems: "start" };
-  const partSidebarStyle = { position: "sticky", top: 156, alignSelf: "start", maxHeight: "calc(100vh - 180px)", display: "grid", gridTemplateRows: "auto auto 1fr", gap: spacing(2) };
-  const partChipStyle = { display: "grid", gap: spacing(0.5), padding: `${spacing(2)} ${spacing(3)}`, border: `1px solid ${palette.border}`, borderRadius: spacing(2), background: palette.surfaceAlt, cursor: "grab" };
-  const selectedPartChipStyle = { borderColor: palette.primary, background: palette.primarySoft, boxShadow: "0 0 0 2px rgba(37, 99, 235, 0.12)" };
-  const smallInputStyle = { padding: "7px 9px", border: `1px solid ${palette.border}`, borderRadius: spacing(1.5), background: palette.surfaceAlt, color: palette.text, minWidth: 0 };
-  const secondaryButtonStyle = { padding: "7px 11px", border: `1px solid ${palette.primaryDark}`, borderRadius: spacing(1.5), background: palette.primarySoft, color: palette.primaryDark, cursor: "pointer", fontWeight: 700 };
-  const dangerButtonStyle = { padding: "7px 11px", border: `1px solid ${palette.danger}`, borderRadius: spacing(1.5), background: "#fee2e2", color: palette.danger, cursor: "pointer", fontWeight: 700 };
-  const sectionTitleStyle = { display: "flex", alignItems: "center", gap: spacing(2), marginBottom: spacing(2), fontWeight: 800 };
-  const sectionBadgeStyle = { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: 999, background: palette.primarySoft, color: palette.primaryDark, fontSize: typography.size.xs, fontWeight: 800 };
-  const groupToolbarStyle = { display: "grid", gap: spacing(2), padding: spacing(3), border: `1px solid ${palette.border}`, borderRadius: spacing(3), background: "linear-gradient(135deg, #ffffff 0%, #f8fbff 100%)", marginBottom: spacing(3) };
-  const groupFormStyle = { display: "grid", gridTemplateColumns: "minmax(110px, 0.8fr) minmax(140px, 1fr) auto", gap: spacing(2), alignItems: "center" };
-  const groupCardHeaderStyle = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: spacing(2), paddingBottom: spacing(2), borderBottom: `1px solid ${palette.border}` };
-  const groupActionPanelStyle = { display: "grid", gap: spacing(2), padding: spacing(2), border: `1px solid ${palette.border}`, borderRadius: spacing(2), background: palette.surface };
-  const mutedHelpStyle = { margin: 0, color: palette.textMuted, fontSize: typography.size.sm };
-  const productGroupStyle = (isActive = false) => ({ border: `1px solid ${isActive ? palette.primary : palette.border}`, borderRadius: spacing(3), padding: spacing(3), background: isActive ? "#eff6ff" : "#fbfdff", minHeight: 130, boxShadow: isActive ? "0 12px 28px rgba(37, 99, 235, 0.12)" : "0 4px 16px rgba(15, 23, 42, 0.06)" });
   const tableGridStyle = { display: "grid", gridTemplateColumns: "minmax(110px, 1fr) minmax(140px, 1.1fr) minmax(110px, 1fr) minmax(140px, 1.1fr) minmax(80px, 0.5fr) minmax(120px, 0.7fr)", gap: spacing(2), alignItems: "center" };
-  const tinyButtonStyle = { padding: "2px 8px", border: `1px solid ${palette.border}`, borderRadius: spacing(1), background: palette.surface, color: palette.text, cursor: "pointer", fontWeight: 800 };
 
   return (
     <div className="mobile-page recipe-page" style={containerStyle}>
       <header className="page-toolbar recipe-toolbar" style={toolbarStyle}>
         <div>
-          <h3 style={{ margin: 0, fontWeight: typography.headingWeight }}>{t.recipeEdit}</h3>
-          <p style={{ margin: `${spacing(1)} 0 0`, color: palette.textMuted, fontSize: typography.size.sm }}>{t.headerHelp}</p>
+          <h3 style={{ margin: 0, fontWeight: typography.headingWeight }}>レシピ編集</h3>
+          <p style={{ margin: `${spacing(1)} 0 0`, color: palette.textMuted, fontSize: typography.size.sm }}>製品を選んで、使う部品と必要数を登録します。部品の新規登録もここでできます。</p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: spacing(2), flexWrap: "wrap", justifyContent: "flex-end" }}>
-          <div style={modeToggleStyle} aria-label="recipe edit mode">
-            <button type="button" onClick={() => setEditMode("drag")} style={modeButtonStyle(editMode === "drag")} aria-pressed={editMode === "drag"}>{t.dragEdit}</button>
-            <button type="button" onClick={() => setEditMode("table")} style={modeButtonStyle(editMode === "table")} aria-pressed={editMode === "table"}>{t.tableEdit}</button>
+          <div style={modeToggleStyle} aria-label="編集モード">
+            <button type="button" onClick={() => setEditMode("easy")} style={modeButtonStyle(editMode === "easy")} aria-pressed={editMode === "easy"}>かんたん編集</button>
+            <button type="button" onClick={() => setEditMode("table")} style={modeButtonStyle(editMode === "table")} aria-pressed={editMode === "table"}>表で編集</button>
           </div>
-          {editMode === "table" && <button onClick={addEmptyRow} style={buttonStyle}>{t.addRow}</button>}
+          {editMode === "table" && <button onClick={addEmptyRow} style={buttonStyle}>+ 行を追加</button>}
         </div>
       </header>
 
-      {message && <div style={{ marginBottom: spacing(3), padding: `${spacing(2)} ${spacing(3)}`, background: "#fef3c7", border: `1px solid ${palette.warning}55`, borderRadius: spacing(2), color: "#92400e" }}>{message}</div>}
-
-      {editMode === "drag" && (
-        <section style={{ ...card(), marginBottom: spacing(4), overflow: "visible" }}>
-          <h4 style={{ margin: 0, fontSize: typography.size.lg }}>{t.dragEdit}</h4>
-          <p style={{ margin: `${spacing(1)} 0 ${spacing(4)}`, color: palette.textMuted }}>{t.dragHelp}</p>
-          <div className="recipe-quick-layout" style={quickEditLayoutStyle}>
-            <aside className="recipe-parts-sidebar" style={partSidebarStyle}>
-              <div style={sectionTitleStyle}><span style={sectionBadgeStyle}>1</span><span>{t.choosePart}</span></div>
-              <div style={{ display: "grid", gap: spacing(2), padding: spacing(3), border: `1px solid ${palette.border}`, borderRadius: spacing(3), background: palette.surface }}>
-                <input value={partSearch} onChange={(event) => setPartSearch(event.target.value)} placeholder={t.searchParts} style={smallInputStyle} />
-                {selectedPart ? (
-                  <div style={{ padding: spacing(2), border: `1px solid ${palette.primary}`, borderRadius: spacing(2), background: palette.primarySoft }}>
-                    <b>{t.selectedPart}: {selectedPart.name || selectedPart.id}</b>
-                    <div style={{ color: palette.textMuted, fontSize: typography.size.sm }}>{selectedPart.id} / {t.stock} {Number(selectedPart.stock || 0)}</div>
-                  </div>
-                ) : (
-                  <p style={mutedHelpStyle}>{t.choosePartHelp}</p>
-                )}
+      {editMode === "easy" && (
+        <div className="rx-layout">
+          <aside className="rx-side">
+            <form className="rx-newgroup" onSubmit={(event) => { event.preventDefault(); addProductGroup(); }}>
+              <b>新しい製品</b>
+              <input value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} placeholder="製品名" aria-label="新しい製品名" />
+              <div className="rx-newgroup__row">
+                <input value={newGroupId} onChange={(event) => setNewGroupId(event.target.value)} placeholder="ID（空欄なら自動）" aria-label="新しい製品ID（任意）" />
+                <button type="submit" className="rx-btn rx-btn--primary">作成</button>
               </div>
-              <div style={{ display: "grid", gap: spacing(2), overflowY: "auto", paddingRight: spacing(1) }}>
-                {filteredParts.map((part) => (
-                  <div key={part.id} draggable onClick={() => setSelectedPartId(part.id)} onDragStart={(event) => handleDragStart(event, part.id)} onDragEnd={() => setDraggingPartId("")} style={{ ...partChipStyle, ...(selectedPartId === part.id ? selectedPartChipStyle : {}) }} title={t.addSelectedPart}>
-                    <span style={{ fontWeight: 700 }}>{part.name || part.id}</span>
-                    <span style={{ color: palette.textMuted, fontSize: typography.size.sm }}>{part.id} / {t.stock} {Number(part.stock || 0)}</span>
-                  </div>
-                ))}
-                {filteredParts.length === 0 && <p style={{ color: palette.textMuted }}>{t.noParts}</p>}
-              </div>
-            </aside>
+            </form>
 
-            <div>
-              <div style={sectionTitleStyle}><span style={sectionBadgeStyle}>2</span><span>{t.editGroups}</span></div>
-              <div style={groupToolbarStyle}>
-                <div><b>{t.newGroup}</b><p style={mutedHelpStyle}>{t.newGroupHelp}</p></div>
-                <form className="recipe-group-form" style={groupFormStyle} onSubmit={(event) => { event.preventDefault(); addProductGroup(); }}>
-                  <input value={newGroupId} onChange={(event) => setNewGroupId(event.target.value)} placeholder={t.productId} aria-label={t.productId} style={smallInputStyle} />
-                  <input value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} placeholder={t.productName} aria-label={t.productName} style={smallInputStyle} />
-                  <button type="submit" style={secondaryButtonStyle}>{t.add}</button>
-                </form>
-              </div>
+            {productGroups.length > 0 && (
+              <label className="rx-product-select">
+                <span>編集する製品</span>
+                <select value={activeGroup?.productId || ""} onChange={(event) => setActiveGroupId(event.target.value)}>
+                  {productGroups.map((group) => (
+                    <option key={group.productId} value={group.productId}>{group.productName}（{group.productId}・{group.recipes.length}部品）</option>
+                  ))}
+                </select>
+              </label>
+            )}
 
+            <div className="rx-product-list-wrap">
               <div className="recipe-group-search">
-                <input type="search" value={groupSearch} onChange={(event) => setGroupSearch(event.target.value)} placeholder={t.searchGroups} aria-label={t.searchGroups} style={smallInputStyle} />
+                <input type="search" value={groupSearch} onChange={(event) => setGroupSearch(event.target.value)} placeholder="製品ID・製品名で検索" aria-label="製品ID・製品名で検索" />
                 <span>{filteredProductGroups.length} 件</span>
               </div>
-
-              <div style={{ display: "grid", gap: spacing(3), marginTop: spacing(2) }}>
+              <div className="rx-product-list">
                 {filteredProductGroups.map((group) => {
-                  const expanded = Boolean(expandedGroupIds[group.productId]);
-                  const analysis = analyzeGroup(group);
+                  const active = activeGroup?.productId === group.productId;
                   return (
-                    <div key={group.productId} onDragOver={(event) => event.preventDefault()} onDrop={(event) => handleDrop(event, group.productId)} style={productGroupStyle(Boolean(draggingPartId))}>
-                      <div className="recipe-group-header" style={groupCardHeaderStyle}>
-                        <button type="button" onClick={() => toggleGroup(group.productId)} style={{ textAlign: "left", border: 0, background: "transparent", padding: 0, cursor: "pointer", color: palette.text }}>
-                          <div style={{ fontWeight: 900, fontSize: typography.size.lg }}>{expanded ? "▾" : "▸"} {group.productName}</div>
-                          <div style={{ color: palette.textMuted, fontSize: typography.size.sm }}>{group.productId} / {group.recipes.length} {t.registeredParts}</div>
-                        </button>
-                        <button type="button" onClick={() => addPartToProduct(group.productId, selectedPartId)} disabled={!selectedPartId} style={{ padding: "7px 11px", border: `1px solid ${selectedPartId ? palette.primaryDark : palette.border}`, borderRadius: spacing(1.5), background: selectedPartId ? palette.primary : palette.surfaceAlt, color: selectedPartId ? "#fff" : palette.textMuted, cursor: selectedPartId ? "pointer" : "not-allowed", fontWeight: 800, whiteSpace: "nowrap" }}>{t.addSelectedPart}</button>
+                    <button type="button" key={group.productId} className={`rx-product${active ? " is-active" : ""}`} aria-pressed={active} onClick={() => setActiveGroupId(group.productId)}>
+                      <span className="rx-product__name">{group.productName}</span>
+                      <span className="rx-product__meta">{group.productId} ・ {group.recipes.length} 部品</span>
+                    </button>
+                  );
+                })}
+                {filteredProductGroups.length === 0 && (
+                  <p className="rx-hint">{productGroups.length === 0 ? "製品がまだありません。上のフォームから作成してください。" : "条件に一致する製品がありません。"}</p>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          {activeGroup ? (
+            <section className="rx-editor" key={activeGroup.productId}>
+              <div className="rx-editor__head">
+                <label className="rx-editor__name">
+                  <span>製品名</span>
+                  <input
+                    key={`name-${activeGroup.productName}`}
+                    defaultValue={activeGroup.productName}
+                    onBlur={(event) => {
+                      if (!event.target.value.trim()) event.target.value = activeGroup.productName;
+                      updateProductGroupName(activeGroup, event.target.value);
+                    }}
+                    onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                  />
+                </label>
+                <label className="rx-editor__price">
+                  <span>販売金額</span>
+                  <input
+                    key={`price-${activeAnalysis.salePrice}`}
+                    type="number"
+                    min="0"
+                    inputMode="decimal"
+                    defaultValue={activeAnalysis.salePrice || ""}
+                    placeholder="0"
+                    onBlur={(event) => updateProductGroupSalePrice(activeGroup, event.target.value)}
+                    onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                  />
+                </label>
+                <div className="rx-editor__id">ID: {activeGroup.productId}</div>
+              </div>
+
+              <div className="rx-stats">
+                <div><span>原価総額</span><b>{formatMoney(activeAnalysis.costTotal)}</b></div>
+                <div><span>原価率</span><b>{formatPercent(activeAnalysis.costRate)}</b></div>
+                <div><span>利益</span><b className={activeAnalysis.grossProfit >= 0 ? "is-plus" : "is-minus"}>{formatMoney(activeAnalysis.grossProfit)}</b></div>
+                <div><span>利益率</span><b className={activeAnalysis.grossProfit >= 0 ? "is-plus" : "is-minus"}>{formatPercent(activeAnalysis.profitRate)}</b></div>
+              </div>
+
+              <h4 className="rx-section-title">使う部品 <span>{activeGroup.recipes.length} 件</span></h4>
+
+              <PartAdder
+                parts={selectableParts}
+                qtyByPartId={activeQtyByPartId}
+                onAddExisting={(partId) => addPartToGroup(activeGroup, partId)}
+                onCreatePart={(draft) => createPartInGroup(activeGroup, draft)}
+              />
+
+              <div className="rx-rows">
+                {activeGroup.recipes.map((recipe) => {
+                  const part = partMap.get(recipe.partId);
+                  const qty = Number(recipe.qty || 0);
+                  const unitPrice = calculatedPartUnitPrice(part);
+                  const name = getPartName(recipe.partId);
+                  return (
+                    <div className="rx-row" key={recipe.id}>
+                      <div className="rx-row__main">
+                        <div className="rx-row__name">{name}{!part && <span className="rx-row__warn">未登録の部品</span>}</div>
+                        <div className="rx-row__meta">{recipe.partId}{part ? ` ・ 在庫 ${Number(part.stock || 0)} ・ 単価 ${formatMoney(unitPrice)}` : ""}</div>
                       </div>
-
-                      {expanded ? (
-                        <div style={{ display: "grid", gap: spacing(2), marginTop: spacing(3) }}>
-                          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: spacing(2) }}>
-                            <div style={groupActionPanelStyle}>
-                              <b>{t.salePrice}</b>
-                              <input
-                                type="number"
-                                defaultValue={analysis.salePrice || ""}
-                                onBlur={(event) => updateProductGroupSalePrice(group, event.target.value)}
-                                placeholder="0"
-                                style={smallInputStyle}
-                              />
-                            </div>
-                            <div style={groupActionPanelStyle}>
-                              <b>{t.rename}</b>
-                              <div className="recipe-inline-form" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: spacing(2) }}>
-                                <input value={groupNameDrafts[group.productId] ?? group.productName} onChange={(event) => setGroupNameDraft(group.productId, event.target.value)} placeholder={t.productName} style={smallInputStyle} />
-                                <button type="button" onClick={() => updateProductGroupName(group)} style={secondaryButtonStyle}>{t.save}</button>
-                              </div>
-                            </div>
-                            <div style={groupActionPanelStyle}>
-                              <b>{t.duplicateGroup}</b>
-                              <div className="recipe-inline-form recipe-inline-form--duplicate" style={{ display: "grid", gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1fr) auto", gap: spacing(2) }}>
-                                <input value={duplicateDrafts[group.productId]?.id ?? ""} onChange={(event) => setDuplicateDraft(group.productId, "id", event.target.value)} placeholder={`${group.productId}-COPY`} style={smallInputStyle} />
-                                <input value={duplicateDrafts[group.productId]?.name ?? ""} onChange={(event) => setDuplicateDraft(group.productId, "name", event.target.value)} placeholder={`${group.productName} Copy`} style={smallInputStyle} />
-                                <button type="button" onClick={() => duplicateProductGroup(group)} style={secondaryButtonStyle}>{t.duplicate}</button>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: spacing(2), padding: spacing(3), border: `1px solid ${palette.border}`, borderRadius: spacing(2.5), background: "linear-gradient(135deg, #f8fafc 0%, #ecfeff 100%)" }}>
-                            <div><div style={mutedHelpStyle}>{t.salePrice}</div><b>{formatMoney(analysis.salePrice)}</b></div>
-                            <div><div style={mutedHelpStyle}>{t.costTotal}</div><b>{formatMoney(analysis.costTotal)}</b></div>
-                            <div><div style={mutedHelpStyle}>{t.costRate}</div><b>{formatPercent(analysis.costRate)}</b></div>
-                            <div><div style={mutedHelpStyle}>{t.grossProfit}</div><b style={{ color: analysis.grossProfit >= 0 ? "#047857" : palette.danger }}>{formatMoney(analysis.grossProfit)}</b></div>
-                            <div><div style={mutedHelpStyle}>{t.profitRate}</div><b style={{ color: analysis.grossProfit >= 0 ? "#047857" : palette.danger }}>{formatPercent(analysis.profitRate)}</b></div>
-                          </div>
-
-                          <div style={{ display: "grid", gap: spacing(1) }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: spacing(2), marginTop: spacing(1) }}><b>{t.registeredParts}</b><button type="button" onClick={() => deleteProductGroup(group)} style={dangerButtonStyle}>{t.deleteGroup}</button></div>
-                            {group.recipes.map((recipe) => (
-                              <div className="recipe-part-row" key={recipe.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto auto auto auto", alignItems: "center", gap: spacing(2), padding: `${spacing(1)} 0`, borderBottom: `1px solid ${palette.border}`, fontSize: typography.size.sm }}>
-                                <span>{getPartName(recipe.partId)}</span>
-                                <span style={{ color: palette.textMuted }}>{formatMoney(calculatedPartUnitPrice(partMap.get(recipe.partId)))}</span>
-                                <button type="button" onClick={() => updateRecipeQuantity(recipe, -1)} style={tinyButtonStyle}>-</button>
-                                <b>x {Number(recipe.qty || 0)}</b>
-                                <button type="button" onClick={() => updateRecipeQuantity(recipe, 1)} style={tinyButtonStyle}>+</button>
-                                <button type="button" onClick={() => removeRecipeFromGroup(recipe)} style={{ padding: "3px 8px", border: `1px solid ${palette.danger}`, borderRadius: spacing(1), background: "#fff5f5", color: palette.danger, cursor: "pointer", fontSize: typography.size.xs, fontWeight: 700 }}>{t.delete}</button>
-                              </div>
-                            ))}
-                            {group.recipes.length === 0 && <span style={{ color: palette.textMuted, fontSize: typography.size.sm }}>{t.dropHere}</span>}
-                          </div>
-                        </div>
-                      ) : (
-                        <div style={{ marginTop: spacing(2), color: palette.textMuted, fontSize: typography.size.sm }}>{t.details}: {group.recipes.slice(0, 4).map((recipe) => getPartName(recipe.partId)).join(" / ") || t.dropHere} / {t.costTotal}: {formatMoney(analysis.costTotal)} / {t.grossProfit}: {formatMoney(analysis.grossProfit)}</div>
-                      )}
+                      <QtyInput value={qty} label={name} onCommit={(next) => setRecipeQuantity(recipe, next)} />
+                      <div className="rx-row__subtotal">{formatMoney(unitPrice * qty)}</div>
+                      <button type="button" className="rx-row__remove" onClick={() => removeRecipeFromGroup(activeGroup, recipe)} aria-label={`${name} をレシピから外す`} title="レシピから外す">×</button>
                     </div>
                   );
                 })}
-                {filteredProductGroups.length === 0 && <p style={{ color: palette.textMuted }}>{t.noGroups}</p>}
+                {activeGroup.recipes.length === 0 && (
+                  <p className="rx-empty">まだ部品がありません。上の入力欄に部品名を入力して追加してください。</p>
+                )}
               </div>
-            </div>
-          </div>
-        </section>
+
+              <details className="rx-more">
+                <summary>複製・削除</summary>
+                <div className="rx-more__body">
+                  <form className="rx-more__dup" onSubmit={(event) => { event.preventDefault(); duplicateProductGroup(activeGroup); }}>
+                    <b>この製品を複製</b>
+                    <input value={duplicateDraft.name} onChange={(event) => setDuplicateDraft((prev) => ({ ...prev, name: event.target.value }))} placeholder={`${activeGroup.productName} のコピー`} aria-label="複製先の製品名" />
+                    <input value={duplicateDraft.id} onChange={(event) => setDuplicateDraft((prev) => ({ ...prev, id: event.target.value }))} placeholder="ID（空欄なら自動）" aria-label="複製先の製品ID（任意）" />
+                    <button type="submit" className="rx-btn">複製</button>
+                  </form>
+                  <button type="button" className="rx-btn rx-btn--danger" onClick={() => deleteProductGroup(activeGroup)}>この製品を削除</button>
+                </div>
+              </details>
+            </section>
+          ) : (
+            <section className="rx-editor rx-editor--empty">
+              <p>製品がまだありません。</p>
+              <p className="rx-hint">「新しい製品」に名前を入力して作成すると、ここで部品を追加できます。</p>
+            </section>
+          )}
+        </div>
       )}
+
       {editMode === "table" && (
         <section style={card({ padding: 0, overflow: "hidden" })}>
           <div style={{ overflowX: "auto" }}><div style={{ minWidth: 820 }}>
-            <div style={{ ...tableGridStyle, padding: `${spacing(2)} ${spacing(3)}`, background: palette.surfaceAlt, borderBottom: `1px solid ${palette.border}`, fontWeight: 700 }}>{COLUMNS.map((column) => <div key={column.key}>{column.label}</div>)}<div style={{ textAlign: "center" }}>{t.operation}</div></div>
+            <div style={{ ...tableGridStyle, padding: `${spacing(2)} ${spacing(3)}`, background: palette.surfaceAlt, borderBottom: `1px solid ${palette.border}`, fontWeight: 700 }}>{COLUMNS.map((column) => <div key={column.key}>{column.label}</div>)}<div style={{ textAlign: "center" }}>操作</div></div>
             {recipes.map((recipe) => {
               const partMissing = Boolean(recipe.partId) && !partMap.has(recipe.partId);
               const productMissing = Boolean(recipe.productId) && !productMap.has(recipe.productId);
@@ -658,14 +825,21 @@ export default function RecipeTable() {
                   if (!column.editable) return <div key={column.key}>{column.key === "partName" ? getPartName(recipe.partId) : recipe[column.key] || "-"}</div>;
                   const datalistId = column.key === "productId" ? "recipe-product-options" : column.key === "partId" ? "recipe-part-options" : undefined;
                   const hasError = (column.key === "partId" && partMissing) || (column.key === "productId" && productMissing);
-                  return <input key={column.key} type={column.type || "text"} defaultValue={recipe[column.key] ?? ""} list={datalistId} onBlur={(event) => updateRecipe(recipe.id, column.key, event.target.value)} style={inputStyle(hasError)} />;
+                  return <input key={column.key} type={column.type || "text"} defaultValue={recipe[column.key] ?? ""} list={datalistId} aria-label={column.label} onBlur={(event) => updateRecipe(recipe, column.key, event.target.value)} style={inputStyle(hasError)} />;
                 })}
-                <div style={{ display: "flex", justifyContent: "center", gap: spacing(1) }}><button onClick={() => duplicateRecipe(recipe)} style={{ padding: "6px 10px", border: `1px solid ${palette.primaryDark}`, borderRadius: spacing(1.5), background: palette.primarySoft, color: palette.primaryDark, cursor: "pointer" }}>{t.duplicate}</button><button onClick={() => deleteRecipe(recipe)} style={{ padding: "6px 10px", border: `1px solid ${palette.danger}`, borderRadius: spacing(1.5), background: "#fee2e2", color: palette.danger, cursor: "pointer" }}>{t.delete}</button></div>
+                <div style={{ display: "flex", justifyContent: "center", gap: spacing(1) }}><button onClick={() => duplicateRecipe(recipe)} style={{ padding: "6px 10px", border: `1px solid ${palette.primaryDark}`, borderRadius: spacing(1.5), background: palette.primarySoft, color: palette.primaryDark, cursor: "pointer" }}>複製</button><button onClick={() => deleteRecipe(recipe)} style={{ padding: "6px 10px", border: `1px solid ${palette.danger}`, borderRadius: spacing(1.5), background: "#fee2e2", color: palette.danger, cursor: "pointer" }}>削除</button></div>
               </div>;
             })}
-            {recipes.length === 0 && <div style={{ padding: spacing(5), textAlign: "center", color: palette.textMuted }}>{t.emptyRecipes}</div>}
+            {recipes.length === 0 && <div style={{ padding: spacing(5), textAlign: "center", color: palette.textMuted }}>レシピデータがありません。CSV のインポート、または行の追加を行ってください。</div>}
           </div></div>
         </section>
+      )}
+
+      {message && (
+        <div className="rx-toast" aria-live="polite">
+          <span>{message.text}</span>
+          {message.undo && <button type="button" onClick={message.undo}>元に戻す</button>}
+        </div>
       )}
 
       <datalist id="recipe-product-options">{productOptions.map((option) => <option key={option} value={option} />)}</datalist>
