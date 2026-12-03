@@ -516,7 +516,7 @@ export default function RecipeTable() {
             <button type="button" onClick={() => setEditMode("drag")} style={modeButtonStyle(editMode === "drag")} aria-pressed={editMode === "drag"}>{t.dragEdit}</button>
             <button type="button" onClick={() => setEditMode("table")} style={modeButtonStyle(editMode === "table")} aria-pressed={editMode === "table"}>{t.tableEdit}</button>
           </div>
-          <button onClick={addEmptyRow} style={buttonStyle}>{t.addRow}</button>
+          {editMode === "table" && <button onClick={addEmptyRow} style={buttonStyle}>{t.addRow}</button>}
         </div>
       </header>
 
@@ -555,12 +555,16 @@ export default function RecipeTable() {
               <div style={sectionTitleStyle}><span style={sectionBadgeStyle}>2</span><span>{t.editGroups}</span></div>
               <div style={groupToolbarStyle}>
                 <div><b>{t.newGroup}</b><p style={mutedHelpStyle}>{t.newGroupHelp}</p></div>
-                <div className="recipe-group-form" style={groupFormStyle}>
-                  <input value={newGroupId} onChange={(event) => setNewGroupId(event.target.value)} placeholder={t.productId} style={smallInputStyle} />
-                  <input value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} placeholder={t.productName} style={smallInputStyle} />
-                  <button type="button" onClick={addProductGroup} style={secondaryButtonStyle}>{t.add}</button>
-                </div>
-                <input value={groupSearch} onChange={(event) => setGroupSearch(event.target.value)} placeholder={t.searchGroups} style={smallInputStyle} />
+                <form className="recipe-group-form" style={groupFormStyle} onSubmit={(event) => { event.preventDefault(); addProductGroup(); }}>
+                  <input value={newGroupId} onChange={(event) => setNewGroupId(event.target.value)} placeholder={t.productId} aria-label={t.productId} style={smallInputStyle} />
+                  <input value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} placeholder={t.productName} aria-label={t.productName} style={smallInputStyle} />
+                  <button type="submit" style={secondaryButtonStyle}>{t.add}</button>
+                </form>
+              </div>
+
+              <div className="recipe-group-search">
+                <input type="search" value={groupSearch} onChange={(event) => setGroupSearch(event.target.value)} placeholder={t.searchGroups} aria-label={t.searchGroups} style={smallInputStyle} />
+                <span>{filteredProductGroups.length} 件</span>
               </div>
 
               <div style={{ display: "grid", gap: spacing(3), marginTop: spacing(2) }}>

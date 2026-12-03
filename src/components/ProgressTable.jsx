@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useMemo, useState } from "react";
-import { db, getProgress, setProgress, getPartsForProduct } from "../db";
+import { db, getProgress, setProgress, getPartsForProduct, PROGRESS_STATE_DONE } from "../db";
 import { buttonStyles, hoverStyles, createHoverHandlers } from "../styles/buttons";
 
 const STATE_READY = "準備中";
@@ -46,7 +46,8 @@ const headerCellStyle = {
   color: "#475569",
   borderBottom: "1px solid #e2e8f0",
   background: "#f8fafc",
-  userSelect: "none"
+  userSelect: "none",
+  whiteSpace: "nowrap"
 };
 
 const bodyCellStyle = {
@@ -90,8 +91,10 @@ const stateBadgeStyle = {
   color: "#1d4ed8",
   padding: "6px 14px",
   fontWeight: 600,
-  fontSize: "0.85rem"
+  fontSize: "0.85rem",
+  whiteSpace: "nowrap"
 };
+const doneBadgeStyle = { ...stateBadgeStyle, background: "rgba(22, 163, 74, 0.14)", color: "#15803d" };
 
 const stepButtonBaseStyle = {
   width: 36,
@@ -180,6 +183,8 @@ export default function ProgressTable() {
   const [qrError, setQrError] = useState("");
   const [sortKey, setSortKey] = useState("productId");
   const [sortDir, setSortDir] = useState("asc");
+  const [stateFilter, setStateFilter] = useState("all");
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     load();
@@ -213,9 +218,19 @@ export default function ProgressTable() {
 
   const sortedRows = useMemo(() => {
     const sorter = sorters[sortKey] || sorters.productId;
-    const list = [...rows].sort(sorter);
+    const keyword = query.trim().toLowerCase();
+    const list = rows
+      .filter((row) => {
+        const done = row.state === PROGRESS_STATE_DONE;
+        if (stateFilter === "active" && done) return false;
+        if (stateFilter === "done" && !done) return false;
+        if (!keyword) return true;
+        return [row.productId, row.productName].some((value) => String(value || "").toLowerCase().includes(keyword));
+      })
+      .sort(sorter);
     return sortDir === "asc" ? list : list.reverse();
-  }, [rows, sortKey, sortDir]);
+  }, [rows, sortKey, sortDir, stateFilter, query]);
+  const doneCount = useMemo(() => rows.filter((row) => row.state === PROGRESS_STATE_DONE).length, [rows]);
 
   const operationsCellStyle = useMemo(
     () => ({
@@ -235,7 +250,8 @@ export default function ProgressTable() {
       alignItems: "center",
       gap: 6,
       fontSize: "0.95rem",
-      color: "#1f2937"
+      color: "#1f2937",
+      whiteSpace: "nowrap"
     }),
     []
   );
@@ -271,6 +287,8 @@ export default function ProgressTable() {
   );
 
   async function reset(productId) {
+    const target = rows.find((row) => row.productId === productId);
+    if (target?.currentIndex > 0 && !window.confirm(`製品「${target.productName || productId}」の進捗を最初に戻しますか？\n（在庫数は変更されません）`)) return;
     await setProgress(productId, { state: STATE_READY, currentIndex: 0 });
     await load();
   }
@@ -415,7 +433,7 @@ export default function ProgressTable() {
     };
   }
 
-  const hasRows = sortedRows.length > 0;
+  const hasRows = rows.length > 0;
   const canPrint = Boolean(qrDataUrl) && !qrLoading && !qrError;
   const modalPrintButtonStyle = buttonStyles.primary(canPrint);
 
@@ -440,7 +458,24 @@ export default function ProgressTable() {
         <div style={{ color: "#475569", fontWeight: 600, fontSize: "0.95rem" }}>登録数: {rows.length} 件</div>
       </div>
 
-      {hasRows ? (
+      {hasRows && (
+        <div className="list-filter">
+          <div className="list-filter__chips" role="group" aria-label="状態で絞り込み">
+            {[
+              ["all", `すべて ${rows.length}`],
+              ["active", `作業中 ${rows.length - doneCount}`],
+              ["done", `完了 ${doneCount}`]
+            ].map(([key, label]) => (
+              <button type="button" key={key} className={stateFilter === key ? "is-active" : undefined} aria-pressed={stateFilter === key} onClick={() => setStateFilter(key)}>{label}</button>
+            ))}
+          </div>
+          <input type="search" aria-label="製品を検索" placeholder="製品ID・製品名で検索" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </div>
+      )}
+
+      {hasRows && sortedRows.length === 0 ? (
+        <div style={emptyStateStyle}>条件に一致する製品がありません。</div>
+      ) : hasRows ? (
         <>
         <div className="progress-desktop-table" style={{ overflowX: "auto" }}>
           <div style={tableWrapperStyle}>
@@ -515,7 +550,9 @@ export default function ProgressTable() {
                               fontSize: "0.85rem",
                               color: "#475569",
                               display: "flex",
-                              justifyContent: "space-between"
+                              justifyContent: "space-between",
+                              gap: 8,
+                              whiteSpace: "nowrap"
                             }}
                           >
                             <span>
@@ -528,7 +565,7 @@ export default function ProgressTable() {
                         </div>
                       </td>
                       <td style={bodyCellStyle}>
-                        <span style={stateBadgeStyle}>{row.state || STATE_READY}</span>
+                        <span style={row.state === PROGRESS_STATE_DONE ? doneBadgeStyle : stateBadgeStyle}>{row.state || STATE_READY}</span>
                       </td>
                       <td style={{ ...bodyCellStyle, borderBottom: "1px solid #f1f5f9" }}>
                         <div style={operationsCellStyle}>

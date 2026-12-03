@@ -9,6 +9,13 @@ import {
 } from "../gist";
 import { card, layout, palette, spacing, typography } from "../styles/theme";
 
+const IMPORT_TARGETS = [
+  { key: "parts", file: "Parts.csv", title: "部品", note: "部品ID・名称・在庫など" },
+  { key: "recipes", file: "Recipe.csv", title: "レシピ", note: "製品ごとの必要部品と数量" },
+  { key: "products", file: "Products.csv", title: "製品", note: "製品IDとテンプレート" },
+  { key: "progress", file: "Progress.csv", title: "進捗", note: "ピッキングの進み具合" }
+];
+
 const LABELS = {
   parts: "Parts.csv",
   recipes: "Recipe.csv",
@@ -21,6 +28,7 @@ export default function ImportExportPanel() {
   const recipesRef = useRef();
   const productsRef = useRef();
   const progressRef = useRef();
+  const refs = { parts: partsRef, recipes: recipesRef, products: productsRef, progress: progressRef };
   const [message, setMessage] = useState("");
   const [gistId, setGistId] = useState(() => localStorage.getItem("kittingflow_gist_id") ?? "");
   const [gistToken, setGistToken] = useState(() => localStorage.getItem("kittingflow_gist_token") ?? "");
@@ -65,6 +73,11 @@ export default function ImportExportPanel() {
   async function handle(ref, target) {
     const file = ref.current?.files?.[0];
     if (!file) return;
+    const title = IMPORT_TARGETS.find((item) => item.key === target)?.title || target;
+    if (!window.confirm(`現在の「${title}」データをすべて「${file.name}」の内容に置き換えます。よろしいですか？`)) {
+      if (ref.current) ref.current.value = "";
+      return;
+    }
     try {
       await importCSV(file, target);
       setMessage(`✅ ${LABELS[target] || target} を取り込みました`);
@@ -81,6 +94,7 @@ export default function ImportExportPanel() {
       setMessage("⚠️ Gist ID を入力してください");
       return;
     }
+    if (!window.confirm("このブラウザのデータを Gist の内容ですべて置き換えます。よろしいですか？")) return;
     setGistLoading(true);
     setMessage("⌛ Gist からデータを取得しています…");
     try {
@@ -121,14 +135,20 @@ export default function ImportExportPanel() {
   return (
     <div className="mobile-page import-export-page" style={{ maxWidth: layout.maxWidth, margin: "0 auto", padding: `${spacing(4)} 0` }}>
       <h3 style={{ marginBottom: spacing(3), fontWeight: typography.headingWeight }}>データ入出力</h3>
+      {message && <div className={`data-message${message.startsWith("⚠") ? " data-message--error" : ""}`} aria-live="polite">{message}</div>}
       <div className="data-grid" style={{ display: "grid", gridTemplateColumns: "1fr", gap: spacing(3) }}>
         <div className="data-card" style={card()}>
           <b>CSVインポート（KittingFlow v1.0 形式）</b>
-          <div style={{ marginTop: spacing(2), display: "grid", gap: spacing(2) }}>
-            <label>Parts.csv: <input type="file" accept=".csv" ref={partsRef} onChange={() => handle(partsRef, "parts")} /></label>
-            <label>Recipe.csv: <input type="file" accept=".csv" ref={recipesRef} onChange={() => handle(recipesRef, "recipes")} /></label>
-            <label>Products.csv: <input type="file" accept=".csv" ref={productsRef} onChange={() => handle(productsRef, "products")} /></label>
-            <label>Progress.csv: <input type="file" accept=".csv" ref={progressRef} onChange={() => handle(progressRef, "progress")} /></label>
+          <p style={{ margin: `${spacing(2)} 0`, color: palette.textMuted }}>
+            ファイルを選ぶと、その種類のデータが丸ごと置き換わります（実行前に確認が出ます）。
+          </p>
+          <div className="data-import-list">
+            {IMPORT_TARGETS.map((item) => (
+              <label className="data-import-row" key={item.key}>
+                <span><b>{item.title}</b><small>{item.file} — {item.note}</small></span>
+                <input type="file" accept=".csv" ref={refs[item.key]} onChange={() => handle(refs[item.key], item.key)} />
+              </label>
+            ))}
           </div>
           <p style={{ color: palette.textMuted, fontSize: typography.size.sm, marginTop: spacing(2) }}>
             ※ 列名は英語・日本語どちらでも構いません（例: Part ID / 部品ID など）。
@@ -205,8 +225,6 @@ export default function ImportExportPanel() {
           </div>
         </div>
       </div>
-      {message && <p style={{ marginTop: spacing(3), color: palette.text }}>{message}</p>}
-      {gistLoading && <p style={{ marginTop: spacing(2), color: palette.primary }}>処理中...</p>}
     </div>
   );
 }

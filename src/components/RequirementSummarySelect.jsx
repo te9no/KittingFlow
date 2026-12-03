@@ -33,6 +33,7 @@ export default function RequirementSummarySelect() {
   const [templates, setTemplates] = useState([]);
   const [selection, setSelection] = useState([{ id: "", qty: 1 }]);
   const [summary, setSummary] = useState([]);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     getProductTemplates().then(setTemplates);
@@ -50,9 +51,9 @@ export default function RequirementSummarySelect() {
   }, []);
 
   const handleSelectChange = (index, field, value) => {
-    const updated = [...selection];
-    updated[index][field] = field === "qty" ? Number(value) : value;
+    const updated = selection.map((row, i) => (i === index ? { ...row, [field]: field === "qty" ? Number(value) : value } : row));
     setSelection(updated);
+    setNotice("");
     writeStoredState(SELECTION_STATE_KEY, updated);
   };
 
@@ -62,7 +63,27 @@ export default function RequirementSummarySelect() {
     writeStoredState(SELECTION_STATE_KEY, next);
   };
 
+  const removeRow = (index) => {
+    const next = selection.filter((_, i) => i !== index);
+    const safe = next.length ? next : [{ id: "", qty: 1 }];
+    setSelection(safe);
+    writeStoredState(SELECTION_STATE_KEY, safe);
+  };
+
+  const clearAll = () => {
+    const empty = [{ id: "", qty: 1 }];
+    setSelection(empty);
+    setSummary([]);
+    setNotice("");
+    writeStoredState(SELECTION_STATE_KEY, empty);
+    writeStoredState(RESULTS_STATE_KEY, null);
+  };
+
   const calculateSummary = async () => {
+    if (!selection.some((item) => String(item.id || "").trim() && Number(item.qty || 0) > 0)) {
+      setNotice("製品を選び、セット数を 1 以上にしてください。");
+      return;
+    }
     const [allRecipes, allParts, allProducts] = await Promise.all([
       db.recipes.toArray(),
       db.parts.toArray(),
@@ -116,10 +137,10 @@ export default function RequirementSummarySelect() {
       }
     }
 
-    const list = Object.values(acc).map((r) => ({
-      ...r,
-      shortage: Math.max(0, r.required - r.stock)
-    }));
+    const list = Object.values(acc)
+      .map((r) => ({ ...r, shortage: Math.max(0, r.required - r.stock) }))
+      .sort((a, b) => b.shortage - a.shortage || a.partId.localeCompare(b.partId));
+    setNotice(list.length ? "" : "選択した製品にレシピが登録されていません。");
 
     setSummary(list);
     writeStoredState(RESULTS_STATE_KEY, list);
@@ -137,23 +158,34 @@ export default function RequirementSummarySelect() {
       r.stock,
       r.shortage
     ]);
-    const csv = [header, ...rows].map((r) => r.join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const cell = (value) => (/[",\n]/.test(String(value)) ? `"${String(value).replace(/"/g, '""')}"` : String(value));
+    const csv = [header, ...rows].map((r) => r.map(cell).join(",")).join("\n");
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "requirement_summary.csv";
     a.click();
+    URL.revokeObjectURL(url);
   };
+
+  const shortageCount = summary.filter((r) => r.shortage > 0).length;
 
   return (
     <div className="mobile-page requirements-page" style={{ maxWidth: layout.maxWidth, margin: "0 auto", padding: spacing(4) }}>
-      <h3 style={{ marginBottom: spacing(3), fontWeight: typography.headingWeight }}>🧮 部品集計（必要セット・個数別）</h3>
+      <h3 style={{ marginBottom: spacing(3), fontWeight: typography.headingWeight }}>必要数集計</h3>
+      <p className="page-lead">作りたい製品とセット数を選ぶと、必要な部品数と在庫の過不足を計算します。</p>
 
       <div style={card({ display: "grid", gap: spacing(2) })}>
+        <div className="requirements-row requirements-row--head" style={{ display: "flex", gap: spacing(2) }}>
+          <span style={{ flex: 3 }}>製品</span>
+          <span style={{ width: 100, textAlign: "center" }}>セット数</span>
+          <span style={{ width: 40 }} />
+        </div>
         {selection.map((sel, idx) => (
           <div className="requirements-row" key={idx} style={{ display: "flex", gap: spacing(2) }}>
             <select
+              aria-label="製品"
               value={sel.id}
               onChange={(e) => handleSelectChange(idx, "id", e.target.value)}
               style={{ flex: 3, padding: "8px 10px", borderRadius: spacing(1.5), border: `1px solid ${palette.border}` }}
@@ -170,8 +202,10 @@ export default function RequirementSummarySelect() {
               min="1"
               value={sel.qty}
               onChange={(e) => handleSelectChange(idx, "qty", e.target.value)}
+              aria-label="セット数"
               style={{ width: 100, padding: "8px 10px", textAlign: "center", borderRadius: spacing(1.5), border: `1px solid ${palette.border}` }}
             />
+            <button type="button" className="requirements-remove" onClick={() => removeRow(idx)} aria-label="この行を削除" title="この行を削除">×</button>
           </div>
         ))}
 
@@ -185,11 +219,18 @@ export default function RequirementSummarySelect() {
           >
             集計する
           </button>
+          <button onClick={clearAll} style={{ ...buttonBase, background: "transparent", marginLeft: "auto" }}>
+            クリア
+          </button>
         </div>
+        {notice && <div className="requirements-notice">{notice}</div>}
       </div>
 
       {summary.length > 0 && (
         <div style={{ marginTop: spacing(4) }}>
+          <div className={`requirements-verdict${shortageCount ? " requirements-verdict--short" : ""}`}>
+            {shortageCount ? `${summary.length} 部品中 ${shortageCount} 部品が不足しています` : `${summary.length} 部品すべて在庫で足ります`}
+          </div>
           <div className="requirements-desktop-table" style={card({ padding: "0", overflowX: "auto" })}>
             <table
               style={{
